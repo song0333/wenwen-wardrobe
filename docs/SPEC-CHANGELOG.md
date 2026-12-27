@@ -1,5 +1,13 @@
 # 文文衣橱规范变更记录
 
+## 2026-12-27 搭配页主体对齐旧版部位带布局（Issue #642）
+
+- 改了什么：搭配页主体改回旧版部位带布局。部位加当前件名标题移到卡外上方（无图标 chip、无长胶囊压衣服，件数只进语义、件名截断语义读全名）；去掉白色容器卡、两侧渐隐与分页点胶囊；中间大卡 190dp 照片改裁切填满（ContentScale.Crop），两侧露边各约 62dp 为相邻单品卡（露边透明度 fanPeekCard 0.55 改 0.8）；锁定描边改中卡描边，锁徽标移到中卡右上角 48 热区一步解锁不变；扇形锚点改中间大卡上沿。权重槽总高 148/156/156/100 合计 560 不变，含卡外标题 20 加标题卡距 4，中卡高 124/132/132/76，实际按可用高弹性收缩强制一屏，AI 理由出现时同样收缩，按钮 40、底栏 64、新配色、顶栏全部不动。删令牌 containerChipSize、containerPaddingH、containerPaddingTop、containerFadeWidth、containerDotsHeight，containerTitleRowHeight 26 改 20；docs 镜像、DESIGN-TOKENS、design-spec、ELEMENT-CONTRACT、AGENTS 同步。截图基准逐张核对，证据与旧版图并排量占比。
+- 为什么改：用户 2026-12-27 发旧版搭配页真机图指示对齐这个主体内容布局；test.44 容器卡版标题长胶囊压衣服、竖图 contain 两侧大白边、露边被渐隐抹掉。
+- 影响页面：只搭配页主体亮暗全态；数据结构、备份、偏好键不动。真机观感归 #467，荣耀 Magic6 与一加 Ace 2 Pro 未验。
+- 谁确认：用户 2026-12-27 指示；codex 终审绑最终 head。
+- 关联 PR：本 PR（Closes #642，Refs #467 真机清单）。合入不发版。
+
 ## 2026-12-27 底栏回顶态只换图标、标签保持衣橱（Issue #639）
 
 - 改了什么：衣橱页底栏回顶态可见标签恒为「衣橱」，不再变四字「回到顶部」，只换 B 半圆代钩图标（ic_wardrobe_top）；读屏描述与可见标签解耦，回顶态 contentDescription 保留「回到顶部，已选中」，常态仍「衣橱，已选中」，Role.Tab 与 selected 不变。胶囊 56x52、栏高 64、字号、状态机、点按回顶、拖中恢复原图标全部不变，不缩字号。BottomBarScreenTest 改断言（可见「衣橱」、无可见「回到顶部」文字、读屏描述点按回顶不切 Tab）；重录 wardrobeBottomBarBackToTopLight/Dark 两张 361x800 基准并刷 manifest/catalog 核对；design-spec、AGENTS、assets/icons/README 同步新口径。

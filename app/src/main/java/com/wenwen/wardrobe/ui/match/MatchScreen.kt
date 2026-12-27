@@ -1282,19 +1282,6 @@ private fun SlotBand(
         modifier = Modifier
             .fillMaxSize()
             .alpha(entranceAlpha)
-            .clip(WenwenTokens.Radius.cardLarge)
-            .background(colors.surface)
-            .then(
-                if (locked) {
-                    Modifier.border(
-                        WenwenTokens.Match.lockBorderWidth,
-                        colors.selectedBorder,
-                        WenwenTokens.Radius.cardLarge,
-                    )
-                } else {
-                    Modifier
-                },
-            )
             .onGloballyPositioned {
                 bandRootOffset = it.positionInRoot()
                 bandWidthPx = it.size.width.toFloat()
@@ -1372,10 +1359,17 @@ private fun SlotBand(
                         // 长按成功：锚点贴当前卡上沿根坐标，顶部带
                         // 上方放不下改贴下沿朝下展开；锚点不挪，
                         // 贴边靠窗口旋转/收窄求解防出屏。
-                        // 锚点贴中列洗色区上沿（#625 容器卡）：
-                        // 卡顶加顶内距加标题行即横滑区上沿。
-                        val cardTopY = bandRootOffset.y
-                        val cardHeightPx = cardHeight.toPx()
+                        // 锚点贴中间大卡上沿（#642 卡外标题）：
+                        // 槽顶加标题行加标题卡距即横滑区上沿。
+                        val cardTopY = bandRootOffset.y + (
+                            WenwenTokens.Match.containerTitleRowHeight +
+                                WenwenTokens.Match.containerCardGap
+                            ).toPx()
+                        val cardHeightPx = (
+                            cardHeight -
+                                WenwenTokens.Match.containerTitleRowHeight -
+                                WenwenTokens.Match.containerCardGap
+                            ).toPx()
                         val cardWidthPx =
                             WenwenTokens.Match.centerWashWidth.toPx()
                         val anchorX = bandRootOffset.x + bandWidthPx / 2f
@@ -1544,82 +1538,24 @@ private fun SlotBand(
                 }
             },
     ) {
-        // 标题浮层（Issue #634）：不占布局高，衣服撑满卡高；
-        // 只占自身区域，不挡横滑与长按。
+        // 卡外标题（Issue #642 对齐旧版主体）：部位加当前
+        // 件名在卡上方，不用胶囊压衣服；件数只进语义。
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .zIndex(1f)
-                .padding(
-                    start = WenwenTokens.Match.containerPaddingH,
-                    top = WenwenTokens.Match.containerPaddingTop,
-                )
-                .clip(WenwenTokens.Radius.capsule)
-                .background(
-                    colors.surface.copy(
-                        alpha = WenwenTokens.Alpha.badgeBackground,
-                    ),
-                )
-                .padding(
-                    horizontal = WenwenTokens.Spacing.compactGap,
-                )
+                .fillMaxWidth()
                 .height(WenwenTokens.Match.containerTitleRowHeight),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(
                 WenwenTokens.Spacing.compactGap,
             ),
         ) {
-            // 部位图标 chip：共享集无部位图标，用既有单品形
-            // 迷你绘制，不新造图标顶替。
-            Box(
-                modifier = Modifier
-                    .size(WenwenTokens.Match.containerChipSize)
-                    .clip(WenwenTokens.Radius.smallSurface)
-                    .background(colors.surfaceMuted)
-                    .clearAndSetSemantics {},
-                contentAlignment = Alignment.Center,
-            ) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(WenwenTokens.Spacing.tinyGap),
-                ) {
-                    drawGarment(
-                        when (slot) {
-                            MatchSlot.OUTERWEAR ->
-                                com.wenwen.wardrobe.ui.today
-                                    .GarmentKind.COAT
-                            MatchSlot.TOP ->
-                                com.wenwen.wardrobe.ui.today
-                                    .GarmentKind.TOP
-                            MatchSlot.BOTTOM ->
-                                com.wenwen.wardrobe.ui.today
-                                    .GarmentKind.BOTTOM
-                            MatchSlot.SHOES ->
-                                com.wenwen.wardrobe.ui.today
-                                    .GarmentKind.SHOES
-                            MatchSlot.ACCESSORY ->
-                                com.wenwen.wardrobe.ui.today
-                                    .GarmentKind.BAG
-                        },
-                        garmentColor(item?.colorTier ?: 1),
-                    )
-                }
-            }
             Text(
                 slot.label,
                 style = WenwenTokens.Typography.bodyStrong.scaledContent(LocalContentFontScale.current),
                 color = colors.textPrimary,
                 maxLines = 1,
             )
-            Text(
-                "${displayOptions.size}件",
-                style = WenwenTokens.Typography.caption
-                    .scaledContent(LocalContentFontScale.current),
-                color = colors.textSecondary,
-                maxLines = 1,
-            )
-            // 当前件名保留截断显示，语义读全名（#625 裁决）。
             val currentName = when {
                 notApplicable -> "连衣裙已覆盖，不适用"
                 item != null -> item.name
@@ -1635,15 +1571,14 @@ private fun SlotBand(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .widthIn(max = WenwenTokens.Match.centerWashWidth)
+                    .weight(1f)
                     .semantics {
                         contentDescription =
                             "${slot.label}，共 ${displayOptions.size} 件，$currentName"
                     },
             )
-            // 锁定只留容器描边加右上徽标（Issue #550/#625），
-            // 徽标可点解锁，锁态语义在徽标节点上。
         }
+        Box(modifier = Modifier.align(Alignment.BottomCenter)) {
         BoxWithConstraintsBandPager(
             pagerState = pagerState,
             pages = pages,
@@ -1662,20 +1597,26 @@ private fun SlotBand(
             onItemDoubleTap = onItemDoubleTap,
             onFanAction = onFanAction,
             onToggleLock = { onFanAction(FanAction.LOCK) },
-            pagerHeight = cardHeight,
+            pagerHeight = cardHeight -
+                WenwenTokens.Match.containerTitleRowHeight -
+                WenwenTokens.Match.containerCardGap,
             logicalPageOf = ::logicalPageOf,
             pagerOffset = pagerOffset,
         )
+        }
     }
     if (locked) {
-        // 锁徽标压容器右上角外沿（#625）：48 热区包 34 视觉，
+        // 锁徽标压中间大卡右上角（#642）：48 热区包 34 视觉，
         // 短按一步解锁不进选择器，亲手留空锁定同样给徽标。
         Box(
             modifier = Modifier
-                .align(Alignment.TopEnd)
+                .align(Alignment.TopCenter)
                 .offset(
-                    x = WenwenTokens.Spacing.compactGap,
-                    y = -WenwenTokens.Spacing.compactGap,
+                    x = WenwenTokens.Match.centerWashWidth / 2 -
+                        WenwenTokens.Size.touchLarge / 2,
+                    y = WenwenTokens.Match.containerTitleRowHeight +
+                        WenwenTokens.Match.containerCardGap -
+                        WenwenTokens.Spacing.compactGap,
                 )
                 .size(WenwenTokens.Size.touchLarge)
                 .clickable { onFanAction(FanAction.LOCK) }
@@ -1726,12 +1667,12 @@ private fun SlotBand(
 }
 
 /**
- * 容器卡横滑区（#625）：中列洗色区 134dp 居中、单品
- * contain 完整显示，相邻露边在容器内渐隐到容器底不被
- * 屏边切断；分页点仅多页显示。居中内距按容器宽推导，
- * 露边宽随屏宽自适应不写死。保存中与不适用禁止横滑；
- * 当前件点按进详情，TalkBack 自定义动作与扇形三动作
- * 同口径，不依赖长按手势才能操作。
+ * 部位带横滑区（#642 对齐旧版主体）：中间大卡 190dp 居中、
+ * 照片裁切填满，相邻露边各约 62dp 为相邻单品卡，无白
+ * 容器、无渐隐、无分页点。居中内距按带宽推导，露边宽
+ * 随屏宽自适应不写死。保存中与不适用禁止横滑；当前件
+ * 点按进详情，TalkBack 自定义动作与扇形三动作同口径，
+ * 不依赖长按手势才能操作。
  */
 @Composable
 private fun BoxWithConstraintsBandPager(
@@ -1757,8 +1698,6 @@ private fun BoxWithConstraintsBandPager(
     pagerOffset: Int,
 ) {
     val colors = LocalWenwenColors.current
-    val showDots = pages.size > 1
-    val logicalCurrentPage = logicalPageOf(pagerState.currentPage)
     Box(modifier = Modifier.fillMaxWidth().height(pagerHeight)) {
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = Modifier.fillMaxWidth(),
@@ -1826,97 +1765,12 @@ private fun BoxWithConstraintsBandPager(
                 }
             }
         }
-        // 两侧露边渐隐到容器底（#625）：只画不接手势，
-        // 横滑与点按照常穿透到 Pager。
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .width(WenwenTokens.Match.containerFadeWidth)
-                .height(pagerHeight)
-                .background(
-                    androidx.compose.ui.graphics.Brush
-                        .horizontalGradient(
-                            listOf(
-                                colors.surface,
-                                colors.surface.copy(alpha = WenwenTokens.Alpha.transparentContainer),
-                            ),
-                        ),
-                )
-                .clearAndSetSemantics {},
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .width(WenwenTokens.Match.containerFadeWidth)
-                .height(pagerHeight)
-                .background(
-                    androidx.compose.ui.graphics.Brush
-                        .horizontalGradient(
-                            listOf(
-                                colors.surface.copy(alpha = WenwenTokens.Alpha.transparentContainer),
-                                colors.surface,
-                            ),
-                        ),
-                )
-                .clearAndSetSemantics {},
-        )
-    }
-    if (showDots) {
-        // 分页点仅多页（#625）：当前粉色长点，点数封顶 7，
-        // 超出以当前页为中心窗口滑动，语义报页码。
-        val dotCount = minOf(pages.size, 7)
-        val dotStart = (logicalCurrentPage - dotCount / 2)
-            .coerceIn(0, pages.size - dotCount)
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .height(WenwenTokens.Match.containerDotsHeight)
-                .clip(WenwenTokens.Radius.capsule)
-                .background(
-                    colors.surface.copy(
-                        alpha = WenwenTokens.Alpha.badgeBackground,
-                    ),
-                )
-                .padding(horizontal = WenwenTokens.Spacing.compactGap)
-                .semantics {
-                    contentDescription =
-                        "${slot.label}第 ${logicalCurrentPage + 1} 页，共 ${pages.size} 页"
-                },
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            repeat(dotCount) { index ->
-                val pageIndex = dotStart + index
-                val active = pageIndex == logicalCurrentPage
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = WenwenTokens.Spacing.microGap)
-                        .size(
-                            width = if (active) {
-                                WenwenTokens.ItemDetail.pagerDotActiveSize * 2
-                            } else {
-                                WenwenTokens.ItemDetail.pagerDotInactiveSize
-                            },
-                            height = WenwenTokens.ItemDetail.pagerDotInactiveSize,
-                        )
-                        .clip(WenwenTokens.Radius.capsule)
-                        .background(
-                            if (active) {
-                                colors.accent
-                            } else {
-                                colors.outlineStrong
-                            },
-                        )
-                        .clearAndSetSemantics {},
-                )
-            }
-        }
     }
     }
 }
 
-/** 容器卡单品页（#625）：当前件中列洗色底，单品 contain
- * 完整显示不裁切；锁定徽标在容器右上角，页内不重复。 */
+/** 部位带单品页（#642）：中间大卡照片裁切填满，锁定描边
+ * 加右上锁徽标，页内不重复徽标。 */
 @Composable
 private fun BandItemCard(
     slot: MatchSlot,
@@ -1949,8 +1803,17 @@ private fun BandItemCard(
         modifier = Modifier
             .fillMaxSize()
             .clip(WenwenTokens.Radius.cardSmall)
-            .background(
-                if (isCurrent) colors.selectedWash else colors.surface,
+            .background(colors.photoBackdrop)
+            .then(
+                if (isCurrent) {
+                    Modifier.border(
+                        WenwenTokens.Match.lockBorderWidth,
+                        if (locked) colors.accent else colors.selectedBorder,
+                        WenwenTokens.Radius.cardSmall,
+                    )
+                } else {
+                    Modifier
+                },
             )
             .pointerInput(isCurrent) {
                 detectTapGestures(
@@ -2010,13 +1873,13 @@ private fun BandItemCard(
                 } else {
                     null
                 },
-                contentScale = ContentScale.Fit,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
             isDemo && item.imageRes != null -> Image(
                 painterResource(item.imageRes),
                 contentDescription = null,
-                contentScale = ContentScale.Fit,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
             else -> Canvas(
