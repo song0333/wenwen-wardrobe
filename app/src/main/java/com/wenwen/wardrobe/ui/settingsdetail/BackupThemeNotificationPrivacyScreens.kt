@@ -56,6 +56,7 @@ import com.wenwen.wardrobe.ui.tryon.TryOnImportFailureDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigCard
 import com.wenwen.wardrobe.ui.tryon.TryOnQueueConfigDialog
 import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
+import com.wenwen.wardrobe.ui.tryon.TryOnShortCodeDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -698,6 +699,13 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
         mutableStateOf<TryOnConfigImport.HealthResult?>(null)
     }
     var configBusy by remember(semiAuto) { mutableStateOf(false) }
+    // 短码兑换（Issue #645 片 2）：弹窗开关、兑换失败留弹窗内明示，
+    // 暂存来源决定成功提示与失败重试出口，流程与文件导入共用。
+    var showShortCode by remember(semiAuto) { mutableStateOf(false) }
+    var shortCodeFailure by remember(semiAuto) {
+        mutableStateOf<TryOnConfigImport.Failure?>(null)
+    }
+    var stagedFromShortCode by remember(semiAuto) { mutableStateOf(false) }
     var personCache by remember(semiAuto, refreshKey) { mutableStateOf(false) }
     var itemCache by remember(semiAuto, refreshKey) { mutableStateOf(false) }
     var cacheConsentScope by remember(semiAuto) {
@@ -773,7 +781,10 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             }
             configBusy = false
             when (result) {
-                is TryOnConfigImport.ParseResult.Ok -> staged = result.staged
+                is TryOnConfigImport.ParseResult.Ok -> {
+                    staged = result.staged
+                    stagedFromShortCode = false
+                }
                 is TryOnConfigImport.ParseResult.Failed ->
                     importFailure = result.failure
             }
@@ -784,6 +795,25 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
         importLauncher.launch(
             arrayOf("application/json", "application/octet-stream", "text/plain"),
         )
+    }
+    fun redeemShortCode(code: String) {
+        configBusy = true
+        shortCodeFailure = null
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                semiAuto.redeemShortCode(code)
+            }
+            configBusy = false
+            when (outcome) {
+                is TryOnSemiAutoController.ShortCodeRedeemOutcome.Staged -> {
+                    showShortCode = false
+                    staged = outcome.staged
+                    stagedFromShortCode = true
+                }
+                is TryOnSemiAutoController.ShortCodeRedeemOutcome.Failed ->
+                    shortCodeFailure = outcome.failure
+            }
+        }
     }
     fun confirmImport() {
         val pending = staged ?: return
@@ -796,8 +826,15 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             health = result
             if (result.allPassed) {
                 staged = null
+                val expiry = java.time.format.DateTimeFormatter
+                    .ofPattern("yyyy-MM-dd")
+                    .withZone(java.time.ZoneId.systemDefault())
+                    .format(java.time.Instant.ofEpochMilli(pending.expiresAtMillis))
                 notice = "试穿队列配置导入成功，连接测试三步都通过。" +
-                    "请删除刚才的配置文件原件。同意仍单独处理，未同意前照片不会上传。"
+                    "令牌尾号 •••• ${pending.tokenTail}，有效期到 $expiry。" +
+                    (if (stagedFromShortCode) "" else "请删除刚才的配置文件原件。") +
+                    "同意仍单独处理，未同意前照片不会上传。"
+                stagedFromShortCode = false
                 refreshKey++
             } else {
                 importFailure = result.failure
@@ -825,6 +862,11 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
         health = health,
         busy = configBusy,
         onImport = { launchImport() },
+        onShortCode = {
+            importFailure = null
+            shortCodeFailure = null
+            showShortCode = true
+        },
         onManual = { showConfig = true },
         onRetest = { retest() },
         onClear = {
@@ -1051,7 +1093,21 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             },
             busy = configBusy,
             onConfirm = { confirmImport() },
-            onDismiss = { staged = null },
+            onDismiss = {
+                staged = null
+                stagedFromShortCode = false
+            },
+        )
+    }
+    if (showShortCode) {
+        TryOnShortCodeDialog(
+            busy = configBusy,
+            failure = shortCodeFailure,
+            onRedeem = { code -> redeemShortCode(code) },
+            onDismiss = {
+                showShortCode = false
+                shortCodeFailure = null
+            },
         )
     }
     importFailure?.let { failure ->
@@ -1060,16 +1116,25 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             hadConfig = config.isConfigured,
             onRetry = {
                 importFailure = null
-                if (staged != null) confirmImport() else launchImport()
+                when {
+                    staged != null -> confirmImport()
+                    stagedFromShortCode -> {
+                        shortCodeFailure = null
+                        showShortCode = true
+                    }
+                    else -> launchImport()
+                }
             },
             onManual = {
                 importFailure = null
                 staged = null
+                stagedFromShortCode = false
                 showConfig = true
             },
             onDismiss = {
                 importFailure = null
                 staged = null
+                stagedFromShortCode = false
             },
         )
     }

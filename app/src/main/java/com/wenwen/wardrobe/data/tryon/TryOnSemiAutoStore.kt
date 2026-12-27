@@ -105,12 +105,14 @@ data class TryOnConsentRecord(
 /**
  * 半自动队列本地存储（Issue #264/#265）：配置、同意、人物照、远程状态
  * 全在 App 私有目录 tryon-semi-auto/，令牌加密存，人物照可删。
- * 不写死生产地址和令牌，未配置时功能关闭，手动队列不受影响。
+ * 队列地址与令牌不写死，未配置时功能关闭，手动队列不受影响；
+ * 唯一例外是短码兑换的 rendezvous 地址常量（Issue #645，见
+ * TryOnConfigCode.RENDEZVOUS_BASE_URL 取舍注释），它不进本存储。
  */
 class TryOnSemiAutoStore(
     val filesDir: File,
     private val cipher: SecretCipher = AndroidKeyStoreCipher(),
-) {
+) : PendingConfigCodeStore {
     private val dir: File get() = File(filesDir, DIR)
     private val configFile: File get() = File(dir, "config.properties")
     private val consentFile: File get() = File(dir, "consent.properties")
@@ -120,6 +122,8 @@ class TryOnSemiAutoStore(
     private val unseenDoneFile: File get() = File(dir, "unseen-done.properties")
     private val notifiedDoneFile: File get() = File(dir, "notified-done.properties")
     private val cancelIntentFile: File get() = File(dir, "cancel-intent.properties")
+    private val pendingConfigCodeFile: File
+        get() = File(dir, "config-code-pending.properties")
     val personPhotoFile: File get() = File(dir, "person-photo.jpg")
 
     @Synchronized
@@ -164,6 +168,34 @@ class TryOnSemiAutoStore(
     @Synchronized
     fun clearConfig() {
         configFile.delete()
+    }
+
+    /**
+     * 待完成兑换的幂等暂存（Issue #645 片 2）：kind 明文、幂等键
+     * 与令牌同口径加密存私有目录，跨进程死亡保留到兑换终局。
+     * 形状不对或解不开按无暂存处理，调用方生成新键。
+     */
+    @Synchronized
+    override fun loadPendingConfigCodeRedeem(): PendingConfigCodeRedeem? {
+        val props = readProps(pendingConfigCodeFile)
+        val kind = props["kind"]?.takeIf { it.isNotBlank() } ?: return null
+        val key = props["keyEnc"]?.let { cipher.decrypt(it) } ?: return null
+        if (!TryOnConfigCode.isValidIdempotencyKey(key)) return null
+        return PendingConfigCodeRedeem(kind, key)
+    }
+
+    @Synchronized
+    override fun savePendingConfigCodeRedeem(pending: PendingConfigCodeRedeem) {
+        dir.mkdirs()
+        writeAtomic(
+            pendingConfigCodeFile,
+            "kind=${pending.kind}\nkeyEnc=${cipher.encrypt(pending.idempotencyKey)}\n",
+        )
+    }
+
+    @Synchronized
+    override fun clearPendingConfigCodeRedeem() {
+        pendingConfigCodeFile.delete()
     }
 
     @Synchronized
