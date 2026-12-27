@@ -229,10 +229,10 @@ class MatchGesture599Test {
     }
 
     /**
-     * 内容超高（小高容器模拟 140%/小屏）：慢拖滚动不换套，
-     * 快甩换套（Issue #599）。
+     * 强制一屏不滚动（Issue #625，覆盖 #599 滚动口径）：
+     * 小高容器下慢拖长距离纵向同样换套，锁定槽不变。
      */
-    @Test fun scrollableSlowDragScrollsFastFlingShuffles() {
+    @Test fun oneScreenSlowDragShuffles() {
         val controller = demoMatchController()
         val before = MatchSlot.entries.associateWith { controller.itemOf(it) }
         composeRule.setContent {
@@ -247,7 +247,7 @@ class MatchGesture599Test {
                 }
             }
         }
-        // 慢拖长距离：归页面滚动，不换套。
+        // 慢拖长距离：一屏无滚动，纵向归换套。
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithContentDescription(bottomNode)
             .performTouchInput {
@@ -261,12 +261,13 @@ class MatchGesture599Test {
             }
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
-        MatchSlot.entries.forEach { slot ->
-            assertEquals(before[slot], controller.itemOf(slot))
-        }
+        assertEquals(before[MatchSlot.TOP], controller.itemOf(MatchSlot.TOP))
+        assertTrue(
+            MatchSlot.entries.any { controller.itemOf(it) != before[it] },
+        )
     }
 
-    /** 内容超高快甩换套（Issue #599）：速度达标才触发。 */
+    /** 快甩换套（Issue #599）：速度达标才触发。 */
     @Test fun scrollableFastFlingShuffles() {
         val controller = demoMatchController()
         val before = MatchSlot.entries.associateWith { controller.itemOf(it) }
