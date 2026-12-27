@@ -215,7 +215,7 @@ fun bottomBarAddDescription(pendingCount: Int?): String =
  * 横带（test.12 实测），手工均匀阴影层同轮廓垫在栏体后。
  * 选中胶囊两式共用滑动逻辑：160ms、跨加号淡出、按下
  * 缩放 0.95、选中放大 1.04、无 ripple、轻震动；胶囊
- * 51x20dp 圆角 10dp 只罩图标不罩标签（#625），顶距栏顶
+ * 56x52dp 圆角 26dp 罩图标+标签（#625 用户新裁决），顶距栏顶 6 上下留白，顶距栏顶
  * 13dp 对齐图标中心，选中图标标签 accentStrong、未选中
  * textSecondary 口径。
  * 加号点开录入抽屉，不改变当前 Tab 选中态；待确认件数

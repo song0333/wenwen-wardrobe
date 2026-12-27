@@ -51,9 +51,9 @@ class BottomBarScreenTest {
         assertEquals(65.8f, bottomBarSlotWidth(329.dp).value, 0.01f)
         assertTrue(bottomBarSlotWidth(329.dp).value >= 44f)
         // 胶囊 51 宽中心对齐槽位中心：今日槽中心 32.9，设置槽中心 296.1
-        assertEquals(7.4f, bottomBarPillX(329.dp, WenwenRoute.Today).value, 0.01f)
+        assertEquals(4.9f, bottomBarPillX(329.dp, WenwenRoute.Today).value, 0.01f)
         assertEquals(
-            270.6f,
+            268.1f,
             bottomBarPillX(329.dp, WenwenRoute.Settings).value,
             0.01f,
         )
@@ -75,7 +75,7 @@ class BottomBarScreenTest {
         // 实心全宽 361 五槽 72.2，胶囊 51 宽中心对齐槽位中心。
         assertEquals(72.2f, bottomBarSlotWidth(361.dp).value, 0.01f)
         assertEquals(
-            10.6f,
+            8.1f,
             bottomBarPillX(
                 361.dp, WenwenRoute.Today, WenwenTokens.BottomBar.solidPillWidth,
             ).value,

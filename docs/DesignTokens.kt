@@ -1004,7 +1004,7 @@ object WenwenTokens {
     // 共用椭圆凸起轮廓，默认实心；栏高 64dp、内容留白 92dp
     // 不变。加号几何按 Issue #625 用户裁决对齐预期效果图：
     // 圆 34dp 基本嵌在栏内、圆顶低于栏顶 3dp、鼓包浅隆起
-    // 高 6dp 宽 60dp，选中胶囊 51x20dp 只罩图标。
+    // 高 6dp 宽 60dp，选中胶囊 56x52dp 罩图标+文字。
     object BottomBar {
         val height: Dp = 64.dp          // 栏高
         val bottomMargin: Dp = 12.dp    // 毛玻璃底距，总占用 82dp 含鼓包
@@ -1016,11 +1016,11 @@ object WenwenTokens {
         // 栏高 64），92 留 10dp 净空；减到 78 会让四根页末行
         // 钻进毛玻璃栏顶 4dp。实心式占用 70dp，净空 22dp。
         val contentBottomPadding: Dp = 92.dp // 内容底部留白，两式净空见上
-        val pillWidth: Dp = 51.dp       // 毛玻璃选中胶囊宽，只罩图标（#625）
-        val solidPillWidth: Dp = 51.dp  // 实心选中胶囊宽，两式同值（#625）
-        val pillHeight: Dp = 20.dp      // 选中胶囊高，只罩图标不罩标签（#625）
-        val pillCornerRadius: Dp = 10.dp // 胶囊圆角，取高一半全圆（#625）
-        val pillTopInset: Dp = 13.dp    // 胶囊顶距栏顶：图标中心栏顶下 23 减半高 10
+        val pillWidth: Dp = 56.dp       // 毛玻璃选中胶囊宽，罩图标+文字（#625 用户新裁决）
+        val solidPillWidth: Dp = 56.dp  // 实心选中胶囊宽，两式同值（#625）
+        val pillHeight: Dp = 52.dp      // 选中胶囊高，罩图标+标签、不撑满栏高（#625）
+        val pillCornerRadius: Dp = 26.dp // 胶囊圆角，取高一半全圆（#625）
+        val pillTopInset: Dp = 6.dp     // 胶囊顶距栏顶，上下各留白 6（栏高 64）
         // 底栏组件时长已迁入 Motion 语义令牌（Issue #389），
         // 见 bottomBarPillMs 与 bottomBarPressMs，数值不变。
         const val pressScale: Float = 0.95f    // 按下缩放

@@ -106,7 +106,7 @@
 | 圆角 | 28dp | 令牌 `BottomBar.cornerRadius` |
 | 图标本体 | 22dp | 令牌 `BottomBar.iconSize` |
 | 槽位 | 五槽均分 65.8dp | 栏宽 329 除以 5；今日、衣橱、加号、搭配、设置，触摸区不重叠且不小于 44dp |
-| 选中胶囊 | 51x20dp，圆角 10dp，只罩图标，中心对齐选中 Tab 槽位中心，顶距栏顶 13dp | 令牌 `BottomBar.pillWidth`、`pillHeight`、`pillCornerRadius`、`pillTopInset`；滑动 160ms 跨加号淡出，按下缩放 0.95，选中放大 1.04，无 ripple |
+| 选中胶囊 | 56x52dp，圆角 26dp，罩图标+文字，中心对齐选中 Tab 槽位中心，顶距栏顶 6dp 上下留白 | 令牌 `BottomBar.pillWidth`、`pillHeight`、`pillCornerRadius`、`pillTopInset`；滑动 160ms 跨加号淡出，按下缩放 0.95，选中放大 1.04，无 ripple |
 | 中间加号 | 34dp 圆钮，x 中心 180.5dp，圆心栏顶下 20dp、圆顶低于栏顶 3dp，鼓包宽 60dp 高出栏顶 6dp，热区 48dp | 令牌 `BottomBar.addButtonSize`、`addCenterOffset`、`addButtonProtrusion`、`bumpWidth`、`bumpHeight`、`addTouchSize`；加号图标盒 26dp，待确认粉点 10dp 在热区右上 |
 | 胶囊颜色 | 语义令牌派生（实心 accentSoft 底，毛玻璃 bottomBarPill） | 令牌 `bottomBarSolidPill`、`bottomBarPill`、`bottomBarPillPressed` |
 | 内容底部留白 | 92dp | 令牌 `BottomBar.contentBottomPadding`，毛玻璃占用 82dp 留净空 10dp（#625 量测定版不减），内容安全底边 y 不超过 708 |

@@ -19,17 +19,17 @@ class TokenTest {
     @Test fun bottomBarTokensSchemeA() {
         // Issue #625 加号几何对齐预期效果图（用户裁决约 34dp
         // 档）：鼓包宽 60 高出栏顶 6，加号圆 34 圆心栏顶下
-        // 20、圆顶低于栏顶 3、热区 48 不缩，选中胶囊 51x20
-        // 圆角 10 只罩图标，栏高 64 与内容留白 92 不变
+        // 20、圆顶低于栏顶 3、热区 48 不缩，选中胶囊 56x52
+        // 圆角 26 罩图标+文字（用户新裁决），栏高 64 与留白 92 不变
         // （92 量测依据见令牌注释：毛玻璃占用 82 留净空 10）。
         // 实心字段只从 #606 修正令牌派生。
         assertEquals(24f, WenwenTokens.Size.tabIconSize.value)
         assertEquals(22f, WenwenTokens.BottomBar.iconSize.value)
         assertTrue(WenwenTokens.Spacing.minTouchTarget.value >= 44f)
-        assertEquals(51f, WenwenTokens.BottomBar.pillWidth.value)
-        assertEquals(51f, WenwenTokens.BottomBar.solidPillWidth.value)
-        assertEquals(20f, WenwenTokens.BottomBar.pillHeight.value)
-        assertEquals(10f, WenwenTokens.BottomBar.pillCornerRadius.value)
+        assertEquals(56f, WenwenTokens.BottomBar.pillWidth.value)
+        assertEquals(56f, WenwenTokens.BottomBar.solidPillWidth.value)
+        assertEquals(52f, WenwenTokens.BottomBar.pillHeight.value)
+        assertEquals(26f, WenwenTokens.BottomBar.pillCornerRadius.value)
         assertEquals(60f, WenwenTokens.BottomBar.bumpWidth.value)
         assertEquals(6f, WenwenTokens.BottomBar.bumpHeight.value)
         assertEquals(20f, WenwenTokens.BottomBar.solidTopCornerRadius.value)
@@ -39,7 +39,7 @@ class TokenTest {
         assertEquals(10f, WenwenTokens.BottomBar.addDotSize.value)
         assertEquals(5, WenwenTokens.BottomBar.slotCount)
         assertEquals(20f, WenwenTokens.BottomBar.addCenterOffset.value)
-        assertEquals(13f, WenwenTokens.BottomBar.pillTopInset.value)
+        assertEquals(6f, WenwenTokens.BottomBar.pillTopInset.value)
         // 圆顶低于栏顶：圆心偏移减半径等于 3，protrusion 取负
         assertEquals(
             WenwenTokens.BottomBar.addCenterOffset.value -
