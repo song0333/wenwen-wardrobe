@@ -61,6 +61,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -216,6 +217,8 @@ fun WardrobeScreen(
      * safeDrawing，测试注入固定状态栏 inset 量飞行落点。
      */
     safeDrawingInsetsOverride: WindowInsets? = null,
+    /** 衣橱底栏自动隐藏控制器（Issue #627）：宿主持有，预览可空。 */
+    bottomBarController: WardrobeBottomBarController? = null,
 ) {
     val colors = LocalWenwenColors.current
     val uiState = state
@@ -328,6 +331,84 @@ fun WardrobeScreen(
     // 用户滚动 session（Issue #544）：用户输入开启，滚动停止处理
     // 一次松手吸附后关闭；程序化回顶与锚点恢复不开 session。
     var userScrollSession by remember { mutableStateOf(false) }
+    // 底栏自动隐藏接线（Issue #627）：代次由脚手架领取，旧帧
+    // 回调被控制器代次守卫拦截。整页顶部为网格回顶且搜索
+    // 头部展开落稳；回顶动作联合展开搜索与网格回顶，不提前
+    // 恢复原图标，等真实位置报告。
+    val bottomBarGeneration = LocalWardrobeBottomBarGeneration.current
+    val latestBottomBarController by rememberUpdatedState(bottomBarController)
+    val latestBottomBarGeneration by rememberUpdatedState(bottomBarGeneration)
+    DisposableEffect(bottomBarController, bottomBarGeneration, reduceMotion) {
+        val controller = bottomBarController
+        if (controller != null && bottomBarGeneration >= 0) {
+            controller.registerPageActions(
+                generation = bottomBarGeneration,
+                scrollToTop = {
+                    viewModel.expandSearch()
+                    scrollAnchor = WardrobeScrollAnchor()
+                    scope.launch {
+                        if (reduceMotion) {
+                            gridState.scrollToItem(0)
+                        } else {
+                            gridState.animateScrollToItem(0)
+                        }
+                    }
+                },
+                atTopProvider = {
+                    gridState.firstVisibleItemIndex == 0 &&
+                        gridState.firstVisibleItemScrollOffset == 0 &&
+                        viewModel.collapseProgressState.value == 0f
+                },
+            )
+            controller.onPosition(
+                bottomBarGeneration,
+                gridState.firstVisibleItemIndex == 0 &&
+                    gridState.firstVisibleItemScrollOffset == 0 &&
+                    viewModel.collapseProgressState.value == 0f,
+            )
+        }
+        onDispose {
+            if (controller != null && bottomBarGeneration >= 0) {
+                controller.setHold(
+                    bottomBarGeneration,
+                    WardrobeBottomBarHold.SEARCH,
+                    false,
+                )
+                controller.unregisterPageActions(bottomBarGeneration)
+            }
+        }
+    }
+    LaunchedEffect(
+        bottomBarController,
+        bottomBarGeneration,
+        viewModel.searchFocused,
+        viewModel.pendingSearchFocus,
+    ) {
+        if (bottomBarGeneration >= 0) {
+            bottomBarController?.setHold(
+                bottomBarGeneration,
+                WardrobeBottomBarHold.SEARCH,
+                viewModel.searchFocused || viewModel.pendingSearchFocus,
+            )
+        }
+    }
+    LaunchedEffect(bottomBarController, bottomBarGeneration, gridState) {
+        if (bottomBarController == null || bottomBarGeneration < 0) {
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            Triple(
+                gridState.firstVisibleItemIndex,
+                gridState.firstVisibleItemScrollOffset,
+                viewModel.collapseProgressState.value,
+            )
+        }.collect { (index, offset, progress) ->
+            bottomBarController.onPosition(
+                bottomBarGeneration,
+                index == 0 && offset == 0 && progress == 0f,
+            )
+        }
+    }
     // 离开内容态（加载/空/错误）取消待聚焦并复位收起，
     // 不留残留请求回内容态抢焦点，圆钮也不在无搜索态出现。
     LaunchedEffect(uiState is WardrobeUiState.Content) {
@@ -347,6 +428,19 @@ fun WardrobeScreen(
                 source: NestedScrollSource,
             ): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
+                // 底栏状态机观察原始增量只观察不消费（Issue #627）：
+                // 与搜索胶囊共用本连接，返回值只有搜索真实消费量。
+                if (available.y != 0f && latestSearchEnabled &&
+                    !latestSearchFocused && !latestPendingFocus
+                ) {
+                    val generation = latestBottomBarGeneration
+                    if (generation >= 0) {
+                        latestBottomBarController?.onUserDrag(
+                            generation,
+                            with(density) { available.y.toDp().value },
+                        )
+                    }
+                }
                 if (available.y != 0f && latestSearchEnabled) {
                     userScrollSession = true
                 }
@@ -374,6 +468,11 @@ fun WardrobeScreen(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
+                // 松手清零累计（Issue #627），惯性不进状态机。
+                val generation = latestBottomBarGeneration
+                if (generation >= 0) {
+                    latestBottomBarController?.onScrollSettled(generation)
+                }
                 if (!latestSearchEnabled || latestSearchFocused ||
                     latestPendingFocus
                 ) {
@@ -429,6 +528,11 @@ fun WardrobeScreen(
             )
             if (!scrolling && userScrollSession) {
                 userScrollSession = false
+                // 慢放无甩动时停稳兜底清零（Issue #627）。
+                val generation = latestBottomBarGeneration
+                if (generation >= 0) {
+                    latestBottomBarController?.onScrollSettled(generation)
+                }
                 viewModel.onSearchScrollSettled(
                     atTop = atTop,
                     userSession = true,

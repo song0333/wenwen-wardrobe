@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 196,
+  "expectedImageCount": 200,
   "coreGateCount": 64,
   "environment": {
     "sdk": 34,
@@ -2174,6 +2174,50 @@
       ],
       "origin": "existing",
       "sha256": "8a99a49fbf425caacccbbed2670b972abe9ca70f6a7fddd32313153c1a85eac8",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-bottombar-backtotop-dark.png",
+      "producer": "ScreenshotTest.wardrobeBottomBarBackToTopDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "f27995f8b47b5f1e121ead983fd20ff696d382a73869f230f41f3673eb1031df",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-bottombar-backtotop-light.png",
+      "producer": "ScreenshotTest.wardrobeBottomBarBackToTopLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "d669ce9a668426db3bfa2cce262f8a58e0f645f503c423b8361e585c93fb9713",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-bottombar-hidden-dark.png",
+      "producer": "ScreenshotTest.wardrobeBottomBarHiddenDark",
+      "group": "衣橱",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "ab70e3d78eee6e6e6f41d85c73e856ca68a4afc6c2850414635b676c5177fbec",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/wardrobe-bottombar-hidden-light.png",
+      "producer": "ScreenshotTest.wardrobeBottomBarHiddenLight",
+      "group": "衣橱",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "sha256": "485421a84263db20cc4c0f593930f843d81ee72b607ee8391be1b3b6c621e1a5",
       "width": 361,
       "height": 800
     },

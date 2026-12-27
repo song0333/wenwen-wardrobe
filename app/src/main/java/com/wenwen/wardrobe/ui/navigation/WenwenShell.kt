@@ -1,10 +1,15 @@
 package com.wenwen.wardrobe.ui.navigation
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,6 +19,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
 import com.wenwen.wardrobe.ui.notice.LocalTopNotice
 import com.wenwen.wardrobe.ui.notice.TopNoticeController
@@ -27,6 +35,10 @@ import com.wenwen.wardrobe.ui.shuffle.ShuffleUiState
 import com.wenwen.wardrobe.ui.today.TodayOutfit
 import com.wenwen.wardrobe.ui.theme.BottomBarStyle
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.WenwenMotion
+import com.wenwen.wardrobe.ui.wardrobe.LocalWardrobeBottomBarGeneration
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeBottomBarController
+import com.wenwen.wardrobe.ui.wardrobe.wardrobeBottomBarHiddenOffset
 import java.io.File
 
 /**
@@ -53,6 +65,8 @@ fun WenwenShell(
     contentAlpha: Float = 1f,
     /** 顶部浮层通道（#547）：宿主可注入与试穿横幅共用同一条。 */
     topNoticeController: TopNoticeController? = null,
+    /** 衣橱底栏自动隐藏控制器（Issue #627）：只在衣橱根页传入。 */
+    wardrobeBottomBarController: WardrobeBottomBarController? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val topNotice = topNoticeController ?: remember { TopNoticeController() }
@@ -74,6 +88,49 @@ fun WenwenShell(
             runCatching { addFocusRequester.requestFocus() }
         }
     }
+    // 衣橱底栏代次（Issue #627）：进入衣橱领取、离开复位，
+    // AnimatedContent 旧帧迟到 dispose 不误清新代次。代次经
+    // CompositionLocal 传给内容区衣橱页喂拖拽与位置。
+    val bottomBarGeneration = androidx.compose.runtime.remember(
+        wardrobeBottomBarController,
+        selectedTab,
+        showsBottomBar,
+    ) {
+        if (wardrobeBottomBarController != null &&
+            selectedTab == WenwenRoute.Wardrobe && showsBottomBar
+        ) {
+            wardrobeBottomBarController.activate()
+        } else {
+            -1
+        }
+    }
+    DisposableEffect(wardrobeBottomBarController, bottomBarGeneration) {
+        onDispose {
+            if (bottomBarGeneration >= 0) {
+                wardrobeBottomBarController?.deactivate(bottomBarGeneration)
+            }
+        }
+    }
+    LaunchedEffect(addDrawerOpen, wardrobeBottomBarController) {
+        wardrobeBottomBarController?.setDrawerHold(addDrawerOpen)
+    }
+    val bottomBarState = wardrobeBottomBarController?.state
+    val bottomBarVisible = bottomBarState?.visible ?: true
+    val density = LocalDensity.current
+    // 两式都含导航栏 inset：毛玻璃 navigationBarsPadding、
+    // 实心栏体延伸，隐藏滑出距离都要算进去（Issue #627）。
+    val navInset = with(density) {
+        WindowInsets.navigationBars.getBottom(this).toDp()
+    }
+    val bottomBarOffset by animateDpAsState(
+        targetValue = if (bottomBarVisible) {
+            0.dp
+        } else {
+            wardrobeBottomBarHiddenOffset(bottomBarStyle, navInset)
+        },
+        animationSpec = WenwenMotion.wardrobeBottomBarAutoHideSpec(reduceMotion),
+        label = "wardrobeBottomBarOffset",
+    )
     // 不用 Scaffold 的 bottomBar 槽位，也不给内容区外层预留底部高度：
     // 预留会把滚动内容截断在胶囊上方，胶囊周围只剩页面底色，
     // 毛玻璃透不出内容，看起来就是白色遮罩。页面铺满整屏滚到胶囊后面，
@@ -83,7 +140,10 @@ fun WenwenShell(
             .fillMaxSize()
             .background(colors.pageBackground),
     ) {
-        CompositionLocalProvider(LocalTopNotice provides topNotice) {
+        CompositionLocalProvider(
+            LocalTopNotice provides topNotice,
+            LocalWardrobeBottomBarGeneration provides bottomBarGeneration,
+        ) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha }) {
                 content()
             }
@@ -98,7 +158,20 @@ fun WenwenShell(
                 addExpanded = addDrawerOpen,
                 onAddClick = { addDrawerOpen = true },
                 addFocusRequester = addFocusRequester,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                backToTop = bottomBarState?.backToTop ?: false,
+                onBackToTop = {
+                    wardrobeBottomBarController?.requestBackToTop()
+                },
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .offset(y = bottomBarOffset)
+                    .then(
+                        if (bottomBarVisible) {
+                            Modifier
+                        } else {
+                            // 隐藏目标一开始即移出无障碍树，动画仍滑出。
+                            Modifier.clearAndSetSemantics {}
+                        },
+                    ),
             )
         }
         // 顶部浮层宿主（#547）：Overlay 不占布局，z 序高于底栏，

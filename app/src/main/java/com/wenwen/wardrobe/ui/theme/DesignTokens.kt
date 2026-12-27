@@ -1088,6 +1088,8 @@ object WenwenTokens {
         // 数值与曲线沿用已验基线，不映射五档、不改手感。
         const val bottomBarPillMs: Int = 160    // 底栏药丸短距离空间滑动，test.33 基线
         const val bottomBarPressMs: Int = 160   // 底栏加号与 Tab 按压反馈，与药丸分名
+        const val wardrobeBottomBarAutoHideMs: Int = 220 // 衣橱底栏滑出滑入 easeOutCubic（#627）
+        const val wardrobeBottomBarIconMorphMs: Int = 220 // 回顶图标淡入缩放（#627，与滑入分名）
         const val bookmarkPulseLegMs: Int = 80  // 今日收藏书签脉冲单段，两段各 80
         const val cardSettleMs: Int = 180       // 今日与洗牌叠卡手势结算
         const val shuffleLongPressMs: Int = 520 // 单品条长按锁定触发（Issue #536）

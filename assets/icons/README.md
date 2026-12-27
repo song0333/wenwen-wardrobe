@@ -7,7 +7,7 @@ main 后直接用这里的版本，不再各带一套。推翻单件形状时新
 
 ## 口径
 
-- SVG 源文件在本目录，共 46 个（含收藏实心态 bookmark-filled、喜欢实心态 like-filled）。
+- SVG 源文件在本目录，共 47 个（含收藏实心态 bookmark-filled、喜欢实心态 like-filled）。
   预览页 preview.html 亮暗双份，改 SVG 时同步重生。
 - Android vector drawable 在 app/src/main/res/drawable/ic_*.xml，共 38 个，
   是 #18 与 #22 两套的并集去重。24dp 网格，主线宽 1.8，圆角线端，
@@ -78,7 +78,7 @@ main 后直接用这里的版本，不再各带一套。推翻单件形状时新
   TalkBack 播报「查看天气，打开本地天气应用」。定版图线色约
   #B4855A，对浅粉底对比度约 2.6:1 如实登记，图标为装饰图形，
   按钮语义由读屏文案承担。
-- 总数口径：共享集 46 个 SVG 加 1 个天气图标的 2 份位图。
+- 总数口径：共享集 47 个 SVG 加 1 个天气图标的 2 份位图。
   AGENTS 与 DESIGN-TOKENS 旧计数（41/38）本 PR 同步修正。
   preview.html 亮暗面板已加天气位图预览。
 
@@ -89,3 +89,7 @@ main 后直接用这里的版本，不再各带一套。推翻单件形状时新
 ## 筛选漏斗图标（2026-12-27，Issue #626）
 
 - filter-funnel 按共享集风格（24 网格、线宽 1.8、圆角线端与连接）新增 SVG 与 drawable ic_filter_funnel，共享集增至 46 个 SVG。衣橱筛选展开、收起与飞行副本三处统一 24dp 描边漏斗 tint textPrimary，与收起态搜索图标同尺寸同色同线宽，不带圆圈底；原生成图 ic_filter_funnel_light/dark 两份 PNG 退役删除。既有 filter.svg 两条滑杆保留在共享集，不再是衣橱筛选入口形状。用户 2026-12-27 确认效果图后入仓。
+
+## 衣橱回顶图标（2026-12-27，Issue #627）
+
+- wardrobe-top 按用户选定 B 半圆代钩版新增 SVG 与 drawable ic_wardrobe_top，共享集增至 47 个 SVG。基于 ic_wardrobe 原坐标去钩，半圆穹顶（圆心 12,7.4、半径 2.7）坐衣架顶点上方，衣架三角不变，24 网格线宽 1.8 圆角线端。衣橱页上滑显示底栏时当前 Tab 变此图标、标签回到顶部，回顶恢复原图标；preview.html 亮暗同步。
