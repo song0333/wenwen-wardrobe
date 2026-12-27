@@ -2339,7 +2339,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "f37bdcadea4b0832935bcf79037f4ae874cbb723a108c06968c307a64db997a8",
+      "sha256": "702075bd3575fde29bb425b6d36de84886930b5114be1220ba069db9f8b3dfc7",
       "width": 361,
       "height": 800
     },
@@ -2352,7 +2352,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "4027d5e9acd53768960145b07e93b0e8e18eccb0bb7dab39fdec7a12691ec011",
+      "sha256": "4dbfcb4a0846301d857aac43b37c2fc46059ac8cfecbe17bdeab6101928c4709",
       "width": 361,
       "height": 800
     },
