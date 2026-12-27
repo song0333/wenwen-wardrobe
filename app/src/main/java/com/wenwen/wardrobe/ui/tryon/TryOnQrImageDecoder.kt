@@ -162,10 +162,22 @@ object TryOnQrImageDecoder {
         // 单次读入字节再解码：bounds、采样解码、EXIF 共用同一份
         // 字节，不反复开流（部分 provider 流不可重开）；与质检、
         // 编码既有字节解码口径一致，Robolectric 可真解码覆盖。
-        val source = context.contentResolver.openInputStream(uri)?.use {
-            it.readBytes()
+        // 有界流式读取：最多读 MAX_SOURCE_BYTES+1 字节，超限在
+        // 分配整段内存前拒绝，不让超大输入先整段进内存再检查。
+        val source = context.contentResolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(64 * 1024)
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > MAX_SOURCE_BYTES) return null
+                out.write(buffer, 0, read)
+            }
+            out.toByteArray()
         } ?: return null
-        if (source.isEmpty() || source.size > MAX_SOURCE_BYTES) return null
+        if (source.isEmpty()) return null
         val bounds = BitmapFactory.Options()
             .apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
