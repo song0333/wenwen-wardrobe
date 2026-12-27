@@ -1805,7 +1805,7 @@ private fun BoxWithConstraintsBandPager(
                         .horizontalGradient(
                             listOf(
                                 colors.surface,
-                                androidx.compose.ui.graphics.Color.Transparent,
+                                colors.surface.copy(alpha = WenwenTokens.Alpha.transparentContainer),
                             ),
                         ),
                 )
@@ -1826,7 +1826,7 @@ private fun BoxWithConstraintsBandPager(
                     androidx.compose.ui.graphics.Brush
                         .horizontalGradient(
                             listOf(
-                                androidx.compose.ui.graphics.Color.Transparent,
+                                colors.surface.copy(alpha = WenwenTokens.Alpha.transparentContainer),
                                 colors.surface,
                             ),
                         ),
