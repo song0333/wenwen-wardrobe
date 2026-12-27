@@ -34,7 +34,7 @@
         "overlay"
       ],
       "origin": "existing",
-      "sha256": "bb008ac9a2900d14369b37818d9f3000f70fa2075ad7ca621386e44d3e2dfb2c",
+      "sha256": "a46b127843813f23f4d2d94f353232c65e9f1395ee37075e5180eb6349292bba",
       "width": 361,
       "height": 800
     },
@@ -48,7 +48,7 @@
         "overlay"
       ],
       "origin": "existing",
-      "sha256": "d5954b85d748fd0ce8870b7d660bae10ae5e187e93c142f8de6e8cedde444f20",
+      "sha256": "f9c9f81839702d523c69f19e1c90447d43c55d017680bb019ffe801af783e833",
       "width": 361,
       "height": 800
     },
