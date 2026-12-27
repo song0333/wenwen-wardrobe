@@ -415,6 +415,12 @@ fun CategoryDetailScreen(
                                                 .background(
                                                     if (index == page) {
                                                         colors.accent
+                                                    } else if (page == introIndex) {
+                                                        // 介绍页白卡上白点看不见，换次级字色。
+                                                        colors.textSecondary.copy(
+                                                            alpha = WenwenTokens.Alpha
+                                                                .pagerDotInactive,
+                                                        )
                                                     } else {
                                                         colors.onImageBadge.copy(
                                                             alpha = WenwenTokens.Alpha

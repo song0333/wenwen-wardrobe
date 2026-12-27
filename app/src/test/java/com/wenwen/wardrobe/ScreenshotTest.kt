@@ -838,12 +838,24 @@ MyOutfitsShot(
     }
 
     // 类别二级页 A2（Issue #651）：大图封面与介绍页，361x800 亮暗基准。
-    @Test fun wardrobeCategoryLight() { categoryShot(false, 0L, "light") }
-    @Test fun wardrobeCategoryDark() { categoryShot(true, 0L, "dark") }
-    @Test fun wardrobeCategoryIntroLight() { categoryShot(false, 1L, "intro-light") }
-    @Test fun wardrobeCategoryIntroDark() { categoryShot(true, 1L, "intro-dark") }
+    @Test fun wardrobeCategoryLight() {
+        categoryShot(false, 0L)
+        capture("src/test/screenshots/wardrobe-category-light.png")
+    }
+    @Test fun wardrobeCategoryDark() {
+        categoryShot(true, 0L)
+        capture("src/test/screenshots/wardrobe-category-dark.png")
+    }
+    @Test fun wardrobeCategoryIntroLight() {
+        categoryShot(false, 1L)
+        capture("src/test/screenshots/wardrobe-category-intro-light.png")
+    }
+    @Test fun wardrobeCategoryIntroDark() {
+        categoryShot(true, 1L)
+        capture("src/test/screenshots/wardrobe-category-intro-dark.png")
+    }
 
-    private fun categoryShot(darkTheme: Boolean, introToken: Long, name: String) {
+    private fun categoryShot(darkTheme: Boolean, introToken: Long) {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = darkTheme) {
                 CategoryDetailScreen(
@@ -856,7 +868,6 @@ MyOutfitsShot(
                 )
             }
         }
-        capture("src/test/screenshots/wardrobe-category-$name.png")
     }
 
     // 双图标收起态（Issue #361）：标题行搜索加筛选并排，筛选带已应用
