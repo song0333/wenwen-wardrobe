@@ -424,7 +424,7 @@ class TryOnConfigCode645Test {
         val outcome = controller.redeemShortCode(fakeCode, now, trusted)
         assertEquals(
             TryOnConfigImport.Failure.SIGNATURE_INVALID,
-            (outcome as TryOnSemiAutoController.ShortCodeRedeemOutcome.Failed)
+            (outcome as TryOnSemiAutoController.ConfigCodeRedeemOutcome.Failed)
                 .failure,
         )
         assertEquals("https://old.example.com", store.loadConfig().baseUrl)
@@ -446,7 +446,7 @@ class TryOnConfigCode645Test {
         store.recordConsent(now - 1000)
         val outcome = controller.redeemShortCode(fakeCode, now, trusted)
         val staged =
-            (outcome as TryOnSemiAutoController.ShortCodeRedeemOutcome.Staged)
+            (outcome as TryOnSemiAutoController.ConfigCodeRedeemOutcome.Staged)
                 .staged
         assertEquals("8F3A", staged.tokenTail)
 

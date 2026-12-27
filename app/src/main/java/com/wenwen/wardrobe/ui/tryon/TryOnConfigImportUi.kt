@@ -58,6 +58,7 @@ fun TryOnQueueConfigCard(
     health: TryOnConfigImport.HealthResult?,
     busy: Boolean,
     onImport: () -> Unit,
+    onScan: () -> Unit,
     onShortCode: () -> Unit,
     onManual: () -> Unit,
     onRetest: () -> Unit,
@@ -94,12 +95,14 @@ fun TryOnQueueConfigCard(
         Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
         if (!configured) {
             Text(
-                "尚未连接试穿队列，导入配置、输入短码或手动填写后即可开始使用。",
+                "尚未连接试穿队列，扫码导入、输入短码、导入配置或手动填写后即可开始使用。",
                 style = WenwenTokens.Typography.captionNotice,
                 color = colors.textSecondary,
             )
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             PrimaryButton("导入配置文件", enabled = !busy, onClick = onImport)
+            Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
+            SecondaryButton("扫码导入", enabled = !busy, onClick = onScan)
             Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
             SecondaryButton("输入短码", enabled = !busy, onClick = onShortCode)
             Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
@@ -155,14 +158,19 @@ fun TryOnQueueConfigCard(
                 TextButton(onClick = onImport, enabled = !busy) {
                     Text("导入新配置文件", color = colors.accentStrong)
                 }
-                TextButton(onClick = onShortCode, enabled = !busy) {
-                    Text("输入短码", color = colors.accentStrong)
+                TextButton(onClick = onScan, enabled = !busy) {
+                    Text("扫码导入", color = colors.accentStrong)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = onShortCode, enabled = !busy) {
+                    Text("输入短码", color = colors.accentStrong)
+                }
                 TextButton(onClick = onManual, enabled = !busy) {
                     Text("手动填写", color = colors.accentStrong)
                 }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onClear, enabled = !busy) {
                     Text("清空配置", color = colors.textSecondary)
                 }
@@ -564,6 +572,150 @@ internal class ShortCodeOffsetMapping(private val digitCount: Int) : OffsetMappi
 
     override fun transformedToOriginal(offset: Int): Int =
         (if (offset <= 4) offset else offset - 1).coerceIn(0, digitCount)
+}
+
+/**
+ * 扫码导入弹窗（Issue #645 片 3）：第一版不做实时预览，相册选图
+ * 是主路径（二维码多半经微信到同一台手机），系统拍照覆盖二维码
+ * 在另一台设备屏幕上的情况。解码在本机完成、不上传原图；扫到
+ * 合法载荷自动兑换，兑换与验签失败走共用失败弹窗。解码失败
+ * （没找到二维码、不是配置二维码）留在本弹窗明说，并保留相册、
+ * 输入短码、导入配置文件三个出口；相机拒绝后相册仍可用。
+ */
+@Composable
+fun TryOnQrScanDialog(
+    busy: Boolean,
+    failure: TryOnConfigImport.Failure?,
+    cameraNotice: String?,
+    onPickAlbum: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onShortCode: () -> Unit,
+    onImportFile: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("扫码导入") },
+        text = {
+            TryOnQrScanForm(
+                busy = busy,
+                failure = failure,
+                cameraNotice = cameraNotice,
+                onPickAlbum = onPickAlbum,
+                onTakePhoto = onTakePhoto,
+                onShortCode = onShortCode,
+                onImportFile = onImportFile,
+            )
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") }
+        },
+    )
+}
+
+/** 扫码表单（说明加相册/拍照入口加失败提示与出口），弹窗与整屏证据形态共用。 */
+@Composable
+fun TryOnQrScanForm(
+    busy: Boolean,
+    failure: TryOnConfigImport.Failure?,
+    cameraNotice: String?,
+    onPickAlbum: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onShortCode: () -> Unit,
+    onImportFile: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Column {
+        Text(
+            "选一张 Marley 发的配置二维码图片，或拍一张二维码照片。" +
+                "识别在本机完成，图片不会上传；识别成功会自动兑换，" +
+                "再核对配置信息并测试连接。",
+            style = WenwenTokens.Typography.captionNotice,
+            color = colors.textSecondary,
+        )
+        Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+        PrimaryButton(
+            if (busy) "识别中…" else "从相册选二维码图片",
+            enabled = !busy,
+            onClick = onPickAlbum,
+        )
+        Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
+        SecondaryButton("拍照扫码", enabled = !busy, onClick = onTakePhoto)
+        if (cameraNotice != null) {
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+            NoticeBox(cameraNotice)
+        }
+        if (failure != null) {
+            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
+            Text(
+                failure.title,
+                style = WenwenTokens.Typography.bodyStrong,
+                color = colors.textPrimary,
+            )
+            Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
+            Text(
+                failure.detail,
+                style = WenwenTokens.Typography.captionNotice,
+                color = colors.textSecondary,
+            )
+            Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                TextButton(onClick = onShortCode, enabled = !busy) {
+                    Text("输入短码", color = colors.accentStrong)
+                }
+                TextButton(onClick = onImportFile, enabled = !busy) {
+                    Text("导入配置文件", color = colors.accentStrong)
+                }
+            }
+        }
+        Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
+        Text(
+            "同意单独处理，不随扫码导入。兑换只包含队列地址与令牌信息。",
+            style = WenwenTokens.Typography.bodyCompact,
+            color = colors.textSecondary,
+        )
+    }
+}
+
+/**
+ * 扫码整屏证据形态（361x800 截图基准）：标题、表单、取消行，
+ * 与弹窗同一表单、同一文案。基准不放真二维码图，只作排版证据。
+ */
+@Composable
+fun TryOnQrScanScreenshotContent(
+    failure: TryOnConfigImport.Failure?,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(WenwenTokens.Spacing.sectionGap),
+        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.contentGap),
+    ) {
+        Text(
+            "扫码导入",
+            style = WenwenTokens.Typography.titleLarge,
+            color = colors.textPrimary,
+        )
+        TryOnQrScanForm(
+            busy = false,
+            failure = failure,
+            cameraNotice = null,
+            onPickAlbum = {},
+            onTakePhoto = {},
+            onShortCode = {},
+            onImportFile = {},
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    }
 }
 
 private fun formatDate(millis: Long): String =

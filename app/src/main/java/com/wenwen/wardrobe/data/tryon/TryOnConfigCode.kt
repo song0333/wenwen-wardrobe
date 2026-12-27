@@ -9,8 +9,9 @@ import java.security.SecureRandom
 import java.util.Base64
 
 /**
- * 配置短码兑换（Issue #645 片 2）：8 位数字短码向内置 rendezvous
- * 地址兑换回签名配置原文，再走现有验签、连通性三步与原子替换。
+ * 配置兑换码兑换（Issue #645 片 2 短码、片 3 扫码长码）：8 位数字
+ * 短码与二维码里 22 位 base64url 长码向同一内置 rendezvous 地址
+ * 兑换回签名配置原文，再走现有验签、连通性三步与原子替换。
  * 兑换通道只搬运，不产生信任；签名仍是唯一信任根。码与幂等键
  * 不进日志、不进界面文案（输码框本身除外），不落缓存。
  */
@@ -33,13 +34,19 @@ object TryOnConfigCode {
     const val REDEEM_PATH: String = "/v1/config-codes/redeem"
     const val SHORT_CODE_LENGTH: Int = 8
 
+    /** 二维码长码长度：128 位随机数 base64url 无填充恰 22 字符。 */
+    const val LONG_CODE_LENGTH: Int = 22
+
     /** 兑换响应上限，与配置原文 64KB 上限同口径，超了按连不上处理。 */
     const val MAX_RESPONSE_BYTES: Int = 64 * 1024
 
     private val SHORT_CODE_PATTERN = Regex("\\d{8}")
+    private val LONG_CODE_PATTERN = Regex("[A-Za-z0-9_-]{22}")
     private val IDEMPOTENCY_KEY_PATTERN = Regex("[A-Za-z0-9_-]{22}")
 
     fun isValidShortCode(code: String): Boolean = SHORT_CODE_PATTERN.matches(code)
+
+    fun isValidLongCode(code: String): Boolean = LONG_CODE_PATTERN.matches(code)
 
     fun isValidIdempotencyKey(key: String): Boolean =
         IDEMPOTENCY_KEY_PATTERN.matches(key)
@@ -167,7 +174,8 @@ class HttpConfigCodeRedeemTransport : ConfigCodeRedeemTransport {
 }
 
 /**
- * 短码兑换客户端。幂等键在发请求前暂存；终局失败（码无效或格式
+ * 兑换码客户端（短码 kind=short、扫码长码 kind=qr 同一管线）。
+ * 幂等键在发请求前暂存；终局失败（码无效或格式
  * 不对）当场清除，成功与可重试失败（限流、服务故障、网络、响应
  * 异常）保留同键：成功后还要过验签与连通性三步，任一步因网络
  * 失败时同码同键可在重试窗内再兑换，导入真正成功才由调用方
@@ -194,25 +202,33 @@ class TryOnConfigCodeClient(
         ) : RedeemResult
     }
 
-    fun redeemShortCode(code: String): RedeemResult {
-        if (!TryOnConfigCode.isValidShortCode(code)) {
+    fun redeemShortCode(code: String): RedeemResult = redeem(KIND_SHORT, code)
+
+    /** 扫码长码兑换（kind=qr），幂等口径与短码一致：绑码哈希。 */
+    fun redeemQrCode(code: String): RedeemResult = redeem(KIND_QR, code)
+
+    private fun redeem(kind: String, code: String): RedeemResult {
+        val formatOk = when (kind) {
+            KIND_SHORT -> TryOnConfigCode.isValidShortCode(code)
+            KIND_QR -> TryOnConfigCode.isValidLongCode(code)
+            else -> false
+        }
+        if (!formatOk) {
             // 本地格式不对不发请求，也不清已有暂存（可能是上一次
             // 可重试失败留下的同键重试机会）。
-            return RedeemResult.Failed(
-                TryOnConfigImport.Failure.CODE_INVALID, terminal = true,
-            )
+            return RedeemResult.Failed(invalidFailure(kind), terminal = true)
         }
         // 同码重试复用同键；改输新码哈希不同，生成新键覆盖暂存，
         // 不让新码首兑带上旧码的键被服务端按异键重放拒掉（P2）。
-        val codeHash = TryOnConfigCode.codeHash(KIND_SHORT, code)
+        val codeHash = TryOnConfigCode.codeHash(kind, code)
         val pending = pendingStore.loadPendingConfigCodeRedeem()
             ?.takeIf {
-                it.kind == KIND_SHORT &&
+                it.kind == kind &&
                     it.codeHash == codeHash &&
                     TryOnConfigCode.isValidIdempotencyKey(it.idempotencyKey)
             }
             ?: PendingConfigCodeRedeem(
-                KIND_SHORT, codeHash, keyGenerator(),
+                kind, codeHash, keyGenerator(),
             ).also {
                 pendingStore.savePendingConfigCodeRedeem(it)
             }
@@ -220,7 +236,7 @@ class TryOnConfigCodeClient(
             transport.postRedeem(
                 rendezvousBaseUrl.trimEnd('/') + TryOnConfigCode.REDEEM_PATH,
                 TryOnConfigCode.redeemRequestJson(
-                    KIND_SHORT, code, pending.idempotencyKey,
+                    kind, code, pending.idempotencyKey,
                 ),
             )
         } catch (e: Exception) {
@@ -254,9 +270,7 @@ class TryOnConfigCodeClient(
             // 码错、过期、已用、已撤销服务端同形 404，不区分。
             400, 404 -> {
                 pendingStore.clearPendingConfigCodeRedeem()
-                RedeemResult.Failed(
-                    TryOnConfigImport.Failure.CODE_INVALID, terminal = true,
-                )
+                RedeemResult.Failed(invalidFailure(kind), terminal = true)
             }
             429 -> RedeemResult.Failed(
                 TryOnConfigImport.Failure.CODE_RATE_LIMITED, terminal = false,
@@ -268,7 +282,15 @@ class TryOnConfigCodeClient(
         }
     }
 
+    private fun invalidFailure(kind: String): TryOnConfigImport.Failure =
+        if (kind == KIND_QR) {
+            TryOnConfigImport.Failure.QR_CODE_INVALID
+        } else {
+            TryOnConfigImport.Failure.CODE_INVALID
+        }
+
     companion object {
         const val KIND_SHORT: String = "short"
+        const val KIND_QR: String = "qr"
     }
 }
