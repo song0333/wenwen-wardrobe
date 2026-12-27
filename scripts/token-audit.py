@@ -34,7 +34,7 @@ COPY_WHITELIST = {
     ("ui/components/SharedComponents.kt", "caption",
      "fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal"),
     ("ui/components/WenwenBottomBar.kt", "label",
-     "fontWeight = if (isSelected) { FontWeight.Bold } else { FontWeight.Normal }"),
+     "fontWeight = if (isVisualSelected) { FontWeight.Bold } else { FontWeight.Normal }"),
     ("ui/flowimport/CaptureFlowScreen.kt", "body",
      "fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal"),
     ("ui/flowimport/FlowImportCommon.kt", "labelLarge",

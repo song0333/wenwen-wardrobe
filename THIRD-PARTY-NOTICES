@@ -20,3 +20,10 @@
     弹簧积分复用上条移植实现）。
 - 未移植：fluxdo 的 Flutter widget 结构、图标与文案；Compose 绘制
   层为本项目自写。
+
+## kudo-android
+
+- 项目：kudo-android（kudolabs/kudo-android），Apache-2.0
+- 参考范围：底栏拖拽选择机制（拖中 snap 跟手、松手弹簧落定、
+  落点四舍五入、预览高亮），Issue #630；Compose 实现为本项目
+  自写，形变幅度按本项目裁决保守取值，未移植其代码与素材。

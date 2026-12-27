@@ -40,7 +40,7 @@ fontSize/fontFamily 覆盖 0 处。白名单按 66 处逐处登记，不沿用 3
 | 编号 | 文件:行（#577 1b 后） | 基底档 | 覆盖 | 分类 |
 |---|---|---|---|---|
 | WL-004 | `ui/components/SharedComponents.kt:198` | caption | `fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal` | B |
-| WL-005 | `ui/components/WenwenBottomBar.kt:297` | label | `fontWeight = if (isSelected) { FontWeight.Bold } else { FontWeight.Normal }` | B |
+| WL-005 | `ui/components/WenwenBottomBar.kt:297` | label | `fontWeight = if (isVisualSelected) { FontWeight.Bold } else { FontWeight.Normal }` | B |
 | WL-020 | `ui/flowimport/CaptureFlowScreen.kt:751` | body | `fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal` | B |
 | WL-021 | `ui/flowimport/FlowImportCommon.kt:137` | labelLarge | `fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal` | B |
 | WL-029 | `ui/flowimport/PendingConfirmScreen.kt:1796` | caption | `fontWeight = if (uncertain) FontWeight.SemiBold else FontWeight.Normal` | B |

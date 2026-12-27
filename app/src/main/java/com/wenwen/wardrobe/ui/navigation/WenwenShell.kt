@@ -162,6 +162,9 @@ fun WenwenShell(
                 onBackToTop = {
                     wardrobeBottomBarController?.requestBackToTop()
                 },
+                onDragActiveChange = { active ->
+                    wardrobeBottomBarController?.setTabDragHold(active)
+                },
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .offset(y = bottomBarOffset)
                     .then(

@@ -26,6 +26,8 @@ const val WARDROBE_BOTTOM_BAR_AUTO_HIDE_THRESHOLD_DP: Float = 50f
 enum class WardrobeBottomBarHold {
     SEARCH,
     ADD_DRAWER,
+    /** 底栏滑动选择拖拽中（Issue #630）：拖中常驻不隐藏。 */
+    TAB_DRAG,
 }
 
 /**
