@@ -6,7 +6,6 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -224,7 +223,8 @@ class WardrobeHostScreenTest {
         // 即时生效（Issue #651）：点外套件数胶囊立刻筛，系统返回只关抽屉。
         composeRule.onNodeWithContentDescription("外套 1").performClick()
         // 点抽屉外区域关闭，已即时生效的条件不回滚。
-        composeRule.onRoot().performTouchInput {
+        composeRule.onAllNodes(androidx.compose.ui.test.isRoot())[0]
+            .performTouchInput {
             click(androidx.compose.ui.geometry.Offset(180f, 40f))
         }
         composeRule.waitForIdle()
