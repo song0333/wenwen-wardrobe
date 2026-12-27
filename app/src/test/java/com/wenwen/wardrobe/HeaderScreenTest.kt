@@ -128,4 +128,47 @@ class HeaderScreenTest {
             content.top in 84.dp..86.dp,
         )
     }
+
+    @Test
+    fun primaryTitleTopAnchoredWithAndWithoutSubtitle625() {
+        // Issue #625 一级标题统一高度：有副标题与无副标题
+        // （搭配页）标题字顶同一高度，总高同为 64，内容起始
+        // 不被标题上移影响。
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                Column(Modifier.fillMaxWidth()) {
+                    WenwenPrimaryHeader(
+                        title = "今日穿搭",
+                        subtitle = "12月21日 星期一",
+                        modifier = Modifier.padding(
+                            horizontal = WenwenTokens.Header.sideMargin,
+                        ),
+                    )
+                    WenwenPrimaryHeader(
+                        title = "搭配",
+                        modifier = Modifier.padding(
+                            horizontal = WenwenTokens.Header.sideMargin,
+                        ),
+                    )
+                    Text("内容区")
+                }
+            }
+        }
+        val withSub = composeRule.onNodeWithText("今日穿搭")
+            .getBoundsInRoot()
+        val noSub = composeRule.onNodeWithText("搭配")
+            .getBoundsInRoot()
+        val content = composeRule.onNodeWithText("内容区")
+            .getBoundsInRoot()
+        // 第二个 Header 紧接第一个 64dp 之下，标题顶差应为 64
+        val topDiff = noSub.top - withSub.top
+        assertTrue(
+            "标题字顶差 $topDiff 应约 64dp（同锚点）",
+            topDiff in 63.dp..65.dp,
+        )
+        assertTrue(
+            "两 Header 总高到内容顶 ${content.top} 应约 128dp",
+            content.top in 127.dp..129.dp,
+        )
+    }
 }

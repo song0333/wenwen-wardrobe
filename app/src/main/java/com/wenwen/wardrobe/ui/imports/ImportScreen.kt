@@ -338,7 +338,7 @@ fun ImportScreen(
                         Icon(
                             painter = painterResource(R.drawable.ic_ai_sparkle),
                             contentDescription = null,
-                            tint = colors.accent,
+                            tint = colors.textPrimary,
                             modifier = Modifier.size(WenwenTokens.Size.iconSmall),
                         )
                         Spacer(Modifier.width(WenwenTokens.Spacing.badgeGap))

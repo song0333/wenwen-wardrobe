@@ -893,17 +893,35 @@ object WenwenTokens {
         val unseenDotSize: Dp = 8.dp        // 试穿未查看红点直径
         val dashOnLength: Dp = 6.dp         // 空位虚线框实线段长
         val dashOffLength: Dp = 4.dp        // 空位虚线框间隔段长
-        // 部位横滑带与扇形菜单几何（Issue #520 建、#598 四槽权重）：
-        // 361x800 四带加顶栏加底部双按钮加悬浮底栏的高度预算定版，
-        // 上衣下装带高大于外套与鞋（确认图比例 120/104 约高 15%、
-        // 鞋 84 约低 30%，有 AI 理由行时 361x800 首屏四带全露），带高含标签行与卡，相邻露边由居中内距
-        // 推导，不写死露边宽；140% 字体纵向滚动兜底不硬挤。
-        val bandLabelHeight: Dp = 20.dp     // 部位带标签行高（部位名加当前件名）
-        val bandCardWidth: Dp = 184.dp      // 部位带当前件大卡宽，相邻件两侧露边
-        val bandCardHeightOuter: Dp = 104.dp // 外套带大卡高（Issue #598 权重定版）
-        val bandCardHeightTopBottom: Dp = 120.dp // 上衣与下装带大卡高，权重最高
-        val bandCardHeightShoes: Dp = 84.dp // 鞋带大卡高，权重最低
-        val bandGap: Dp = 4.dp              // 部位带之间纵向间隔，与 inlineGap 同值分名
+        // 四槽白色容器卡与强制一屏（Issue #625 用户裁决对齐
+        // 确认图）：每槽一个容器卡，标题进卡（图标 chip 加
+        // 部位名加件数加当前件名截断），中列洗色区单品
+        // contain 完整显示，两侧露边在容器内渐隐，分页点
+        // 仅多页。高度账 361x800 真机口径闭合：状态栏 42 加
+        // 标题 64 加下距 4 加 AI 条 30 加四卡 132/140/140/96
+        // 加卡间距 6x3 加卡按钮距 18 加按钮视觉 40 加按钮
+        // 底栏距 4 加底栏 64 加底边距 8 等于 800；无 AI 理由
+        // 时 30 余量落卡按钮距，按钮位置不变；小屏与 140%
+        // 字体卡高弹性收缩保一屏不滚动，不裁字不缩热区。
+        val containerCardHeightOuter: Dp = 132.dp // 外套容器卡总高含标题与分页点
+        val containerCardHeightTopBottom: Dp = 140.dp // 上衣与下装容器卡总高
+        val containerCardHeightShoes: Dp = 96.dp // 鞋容器卡总高
+        val containerCardGap: Dp = 6.dp     // 容器卡之间纵向间隔
+        val containerTitleRowHeight: Dp = 26.dp // 卡内标题行高（chip 加部位名加件数）
+        val containerChipSize: Dp = 24.dp   // 标题行部位图标 chip 边长
+        val containerPaddingH: Dp = 12.dp   // 容器卡标题行左右内距
+        val containerPaddingTop: Dp = 8.dp  // 容器卡顶内距，标题行上沿
+        val centerWashWidth: Dp = 134.dp    // 中列洗色区宽，单品 contain 完整显示
+        val containerPageSpacing: Dp = 8.dp // 横滑页间距，露边在容器内
+        val containerFadeWidth: Dp = 48.dp  // 两侧露边渐隐到容器底的宽度
+        val containerDotsHeight: Dp = 12.dp // 分页点行高，仅多页占高
+        val headerContentGap: Dp = 4.dp     // 标题下距，省出高度归内容区
+        val aiStripHeight: Dp = 24.dp       // AI 理由条视觉高，有真实理由才显示
+        val aiStripGap: Dp = 6.dp           // AI 条到首卡间距，与条高合计 30 入账
+        val cardButtonGap: Dp = 18.dp       // 末卡到按钮距，无 AI 时承接余量
+        val actionButtonHeight: Dp = 40.dp  // 底部按钮视觉高（#625 调低）
+        val actionButtonHitHeight: Dp = 48.dp // 按钮热区高，独立外扩不占布局高
+        val actionButtonBottomGap: Dp = 4.dp // 按钮到栏顶距，底边距 8 另计
         val heartButtonBorderWidth: Dp = 1.5.dp // 底部心动描边钮描边宽，与锁定描边同档分名
         // 扇形菜单 fluxdo 对齐几何（Issue #534，用户 2026-12-24 确认）：
         // 半径 92、钮 48、死区 18（参数化，真机 A/B 可调）、端项到水平线。

@@ -1064,7 +1064,7 @@ private fun ShuffleHeroPhoto(
             Icon(
                 painterResource(R.drawable.ic_ai_sparkle),
                 contentDescription = null,
-                tint = Color.Unspecified,
+                tint = colors.textPrimary,
                 modifier = Modifier.size(WenwenTokens.Shuffle.heroBadgeIconSize),
             )
             Text(
@@ -1746,7 +1746,7 @@ private fun ShuffleFinishedCard(
             Icon(
                 painterResource(R.drawable.ic_ai_sparkle),
                 contentDescription = null,
-                tint = Color.Unspecified,
+                tint = colors.textPrimary,
                 modifier = Modifier.size(WenwenTokens.Shuffle.finishedIconSize),
             )
         }

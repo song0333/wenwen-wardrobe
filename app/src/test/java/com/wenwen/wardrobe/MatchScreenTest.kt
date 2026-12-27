@@ -1,7 +1,9 @@
 package com.wenwen.wardrobe
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.geometry.Offset
@@ -195,5 +197,45 @@ class MatchScreenTest {
         assertEquals(1, saveRequests)
         composeRule.onNodeWithText("演示数据不能保存，录入真实衣服后就能保存。")
             .assertIsDisplayed()
+    }
+
+    /** Issue #625 强制一屏：按钮热区 48 独立外扩、视觉 40，
+     * 底边按高度账落在栏顶上 4 加底边距 8；无 AI 理由不留白；
+     * 分页点多页显示；标题顶锚点与根页同高。 */
+    @Test fun oneScreenContainerLayout625() {
+        setMatch()
+        val title = composeRule.onNodeWithText("搭配").getBoundsInRoot()
+        assertTrue(
+            "搭配标题顶 ${title.top} 应约顶距 8",
+            title.top in 7.dp..10.dp,
+        )
+        // 无真实 AI 理由：AI 条整行不组合
+        composeRule.onNodeWithContentDescription("AI 理由", substring = true)
+            .assertDoesNotExist()
+        // 分页点：演示池每槽多页，页码语义存在
+        composeRule.onNodeWithContentDescription("外套第", substring = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("鞋第", substring = true)
+            .assertIsDisplayed()
+        // 试穿按钮热区高 48，底边 800-8-64-4+4=728（视觉底
+        // 724 加热区下探 4），不占布局高。
+        val tryOn = composeRule
+            .onNodeWithContentDescription("试穿这套", substring = true)
+            .getBoundsInRoot()
+        assertTrue(
+            "试穿热区高 ${tryOn.bottom - tryOn.top} 应为 48dp",
+            (tryOn.bottom - tryOn.top) in 47.dp..49.dp,
+        )
+        assertTrue(
+            "试穿热区底 ${tryOn.bottom} 应约 728dp",
+            tryOn.bottom in 727.dp..729.dp,
+        )
+        val heart = composeRule
+            .onNodeWithContentDescription("心动本套搭配")
+            .getBoundsInRoot()
+        assertTrue(
+            "心动热区高 ${heart.bottom - heart.top} 应为 48dp",
+            (heart.bottom - heart.top) in 47.dp..49.dp,
+        )
     }
 }
