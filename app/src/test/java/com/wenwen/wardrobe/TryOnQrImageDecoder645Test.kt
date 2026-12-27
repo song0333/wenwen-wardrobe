@@ -205,9 +205,9 @@ class TryOnQrImageDecoder645Test {
 
     /**
      * 生产路径是 Photo Picker 的 content Uri，经 ContentResolver
-     * 多次打开流（bounds、解码、EXIF 各一次）；注册流供应商
-     * 每次给新流，和真机行为一致。Robolectric 不处理 file Uri
-     * 的 openInputStream，不拿它冒充成功路径。
+     * 打开流读字节；注册流供应商给新流，和真机行为一致。
+     * Robolectric 不处理 file Uri 的 openInputStream，
+     * 不拿它冒充成功路径。
      */
     private fun contentUriFor(bytes: ByteArray): Uri {
         val uri = Uri.parse(

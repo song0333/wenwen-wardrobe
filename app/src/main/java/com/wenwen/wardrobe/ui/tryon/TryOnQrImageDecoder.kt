@@ -8,6 +8,7 @@ import android.media.ExifInterface
 import android.net.Uri
 import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
 import com.wenwen.wardrobe.data.tryon.TryOnConfigQr
+import java.io.ByteArrayInputStream
 
 /**
  * 相册选图与系统拍照的二维码图片解码（Issue #645 片 3）。
@@ -33,6 +34,9 @@ object TryOnQrImageDecoder {
     internal const val MAX_PIXELS = MAX_FIRST_EDGE * MAX_FIRST_EDGE
 
     private val RETRY_EDGES = listOf(2048, 1024, 512)
+
+    /** 源图字节上限：单次读入内存解码，超限直接放弃防爆内存。 */
+    private const val MAX_SOURCE_BYTES = 64 * 1024 * 1024
 
     sealed interface Result {
         /** 合法载荷的长码。toString 不带长码内容。 */
@@ -155,12 +159,16 @@ object TryOnQrImageDecoder {
     }
 
     private fun loadOrientedBitmap(context: Context, uri: Uri): Bitmap? {
-        val resolver = context.contentResolver
+        // 单次读入字节再解码：bounds、采样解码、EXIF 共用同一份
+        // 字节，不反复开流（部分 provider 流不可重开）；与质检、
+        // 编码既有字节解码口径一致，Robolectric 可真解码覆盖。
+        val source = context.contentResolver.openInputStream(uri)?.use {
+            it.readBytes()
+        } ?: return null
+        if (source.isEmpty() || source.size > MAX_SOURCE_BYTES) return null
         val bounds = BitmapFactory.Options()
             .apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, bounds)
-        } ?: return null
+        BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val options = BitmapFactory.Options().apply {
             inSampleSize = sampleSizeFor(
@@ -168,9 +176,9 @@ object TryOnQrImageDecoder {
             )
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val decoded = resolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, options)
-        } ?: return null
+        val decoded = BitmapFactory.decodeByteArray(
+            source, 0, source.size, options,
+        ) ?: return null
         // 采样已保证长边不超上限；解码器取整若仍超限，缩放兜底，
         // 不让超限位图进入像素提取。
         val bounded = if (
@@ -183,12 +191,10 @@ object TryOnQrImageDecoder {
             decoded
         }
         val orientation = runCatching {
-            resolver.openInputStream(uri)?.use { input ->
-                ExifInterface(input).getAttributeInt(
-                    ExifInterface.TAG_ORIENTATION,
-                    ExifInterface.ORIENTATION_NORMAL,
-                )
-            }
+            ExifInterface(ByteArrayInputStream(source)).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
         }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
         return applyOrientation(bounded, orientation)
     }
