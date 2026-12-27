@@ -170,15 +170,15 @@ class TryOnBranch561Test {
         )
         // 签名类：错 issuer、坏 key_id、未知 key、他人签名、坏签名编码。
         assertEquals(
-            TryOnConfigImport.Failure.SIGNATURE_INVALID,
+            TryOnConfigImport.Failure.UNKNOWN_KEY,
             parseFailure(configJson { it["issuer"] = "other" }),
         )
         assertEquals(
-            TryOnConfigImport.Failure.SIGNATURE_INVALID,
+            TryOnConfigImport.Failure.UNKNOWN_KEY,
             parseFailure(configJson { it["key_id"] = "bad key!" }),
         )
         assertEquals(
-            TryOnConfigImport.Failure.SIGNATURE_INVALID,
+            TryOnConfigImport.Failure.UNKNOWN_KEY,
             parseFailure(configJson { it["key_id"] = "unknown-key" }),
         )
         assertEquals(

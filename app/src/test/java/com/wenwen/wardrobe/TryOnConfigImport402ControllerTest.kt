@@ -133,7 +133,7 @@ class TryOnConfigImport402ControllerTest {
         )
         val unknownKey = signedFile(keyId = "unknown-key")
         assertEquals(
-            TryOnConfigImport.Failure.SIGNATURE_INVALID, failureOf(unknownKey),
+            TryOnConfigImport.Failure.UNKNOWN_KEY, failureOf(unknownKey),
         )
         val noSignature = signedFile(tamper = { it.remove("signature") })
         assertEquals(

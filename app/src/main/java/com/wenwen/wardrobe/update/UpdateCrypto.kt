@@ -1,11 +1,9 @@
 package com.wenwen.wardrobe.update
 
+import com.wenwen.wardrobe.crypto.Ed25519Verify
 import java.io.File
 import java.io.InputStream
-import java.security.KeyFactory
 import java.security.MessageDigest
-import java.security.Signature
-import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 
 object UpdateCrypto {
@@ -14,15 +12,12 @@ object UpdateCrypto {
         signatureBase64: String,
         publicKeySpkiBase64: String = UpdateChannelConfig.MANIFEST_PUBLIC_KEY_SPKI_BASE64,
     ): Boolean = runCatching {
-        val publicKeyBytes = Base64.getDecoder().decode(publicKeySpkiBase64)
-        val publicKey = KeyFactory.getInstance("Ed25519")
-            .generatePublic(X509EncodedKeySpec(publicKeyBytes))
+        // Bundled verification (Issue #603): same adjudicator as
+        // try-on config import, no OEM provider dependence.
+        val spki = Base64.getDecoder().decode(publicKeySpkiBase64)
+        val rawKey = Ed25519Verify.rawPublicKeyFromSpki(spki) ?: return false
         val signatureBytes = Base64.getDecoder().decode(signatureBase64.trim())
-        Signature.getInstance("Ed25519").run {
-            initVerify(publicKey)
-            update(manifestBytes)
-            verify(signatureBytes)
-        }
+        Ed25519Verify.verify(rawKey, manifestBytes, signatureBytes)
     }.getOrDefault(false)
 
     fun sha256(file: File): String = file.inputStream().use(::sha256)
