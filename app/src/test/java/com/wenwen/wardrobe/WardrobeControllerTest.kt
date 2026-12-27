@@ -43,11 +43,16 @@ class WardrobeControllerTest {
     }
 
     @Test
-    fun categoryFilterMapsShoesAndBagsTogether() {
+    fun categoryFilterMapsShoesAndBagsSeparately() {
         val controller = controller()
-        controller.setFilter(WardrobeFilter.SHOES_BAG)
+        controller.setFilter(WardrobeFilter.SHOES)
         assertEquals(
-            setOf(Category.SHOES, Category.BAG),
+            setOf(Category.SHOES),
+            controller.visibleEntries.map { it.category }.toSet(),
+        )
+        controller.setFilter(WardrobeFilter.BAG)
+        assertEquals(
+            setOf(Category.BAG),
             controller.visibleEntries.map { it.category }.toSet(),
         )
         controller.setFilter(WardrobeFilter.BOTTOM)

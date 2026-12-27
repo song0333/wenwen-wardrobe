@@ -14,7 +14,6 @@ import com.wenwen.wardrobe.domain.model.TagParamField
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeEntry
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
-import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilterDraft
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeParamFilter
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeSavedState
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeSearchIntent
@@ -69,7 +68,6 @@ class WardrobeViewModel345Test {
         assertFalse(viewModel.pendingSearchFocus)
         assertEquals(WardrobeSearchIntent.NONE, viewModel.searchIntent)
         assertFalse(viewModel.filterDrawerOpen)
-        assertEquals(WardrobeFilterDraft(), viewModel.filterDraft)
         assertEquals(0, viewModel.controller.totalCount)
     }
 
@@ -227,56 +225,34 @@ class WardrobeViewModel345Test {
         assertEquals(WardrobeSearchIntent.NONE, viewModel.searchIntent)
     }
 
-    @Test fun openFilterDrawerCopiesAppliedState() {
+    @Test fun openAndDismissFilterDrawerOnlyToggleVisibility() {
         val viewModel = viewModel()
-        val param = WardrobeParamFilter(seasons = setOf(Season.WINTER))
-        viewModel.openFilterDrawer(
-            WardrobeFilter.OUTERWEAR, param, WardrobeSort.CATEGORY,
-        )
+        viewModel.openFilterDrawer()
         assertTrue(viewModel.filterDrawerOpen)
-        assertEquals(
-            WardrobeFilterDraft(
-                WardrobeFilter.OUTERWEAR, param, WardrobeSort.CATEGORY,
-            ),
-            viewModel.filterDraft,
-        )
-    }
-
-    @Test fun dismissFilterDrawerKeepsDraftUnapplied() {
-        val viewModel = viewModel()
-        viewModel.openFilterDrawer(
-            WardrobeFilter.TOP, WardrobeParamFilter(), WardrobeSort.RECENT,
-        )
-        val edited = viewModel.filterDraft.copy(
-            category = WardrobeFilter.BOTTOM,
-        )
-        viewModel.filterDraft = edited
         viewModel.dismissFilterDrawer()
         assertFalse(viewModel.filterDrawerOpen)
-        assertEquals(edited, viewModel.filterDraft)
     }
 
-    @Test fun applyFilterDraftClosesAndCommitsKeepingQuery() {
+    @Test fun filterCommitAppliesImmediatelyKeepingQueryAndDrawer() {
         val viewModel = viewModel()
         val param = WardrobeParamFilter(
             seasons = setOf(Season.SUMMER),
             colorFamily = ColorFamily.PINK,
         )
-        viewModel.filterDraft = WardrobeFilterDraft(
-            WardrobeFilter.BOTTOM,
-            param,
-            WardrobeSort.NAME,
-        )
         viewModel.filterDrawerOpen = true
-        val commit = viewModel.applyFilterDraft(query = "裙")
-        assertFalse(viewModel.filterDrawerOpen)
+        val commit = viewModel.filterCommit(
+            query = "裙",
+            category = WardrobeFilter.BOTTOM,
+            paramFilter = param,
+            sort = WardrobeSort.NAME,
+        )
+        // 点选即筛：抽屉保持打开，提交内容即已应用保存态。
+        assertTrue(viewModel.filterDrawerOpen)
         assertEquals(WardrobeSort.NAME, commit.sort)
         assertEquals(
             wardrobeSavedStateOf("裙", WardrobeFilter.BOTTOM, param),
             commit.savedState,
         )
-        // 草稿不清空，重开抽屉时由已应用状态重新复制覆盖。
-        assertEquals(WardrobeFilter.BOTTOM, viewModel.filterDraft.category)
     }
 
     @Test fun clearAppliedFiltersKeepsQueryAndResetsSort() {
@@ -294,7 +270,7 @@ class WardrobeViewModel345Test {
         assertTrue(commit.savedState.moreFilters.isEmpty())
     }
 
-    @Test fun externalFilterClosedDrawerScrollsAndExpands() {
+    @Test fun externalFilterScrollsTopKeepsSearchState() {
         val viewModel = viewModel()
         val saved = wardrobeSavedStateOf(
             query = "白",
@@ -303,16 +279,14 @@ class WardrobeViewModel345Test {
                 seasons = setOf(Season.SPRING),
             ),
         )
-        val draftBefore = viewModel.filterDraft
         val result = viewModel.onExternalFilterRequest(
             7L to WardrobeFilter.BOTTOM, saved,
         )
         assertTrue(result.scrollToTop)
-        assertTrue(result.expand)
+        assertFalse(result.expand)
         assertEquals(WardrobeFilter.BOTTOM.name, result.savedState.category)
         assertEquals("白", result.savedState.query)
         assertEquals(saved.seasons, result.savedState.seasons)
-        assertEquals(draftBefore, viewModel.filterDraft)
     }
 
     @Test fun externalFilterAllMapsCategoryToNull() {
@@ -327,18 +301,11 @@ class WardrobeViewModel345Test {
         )
         assertNull(result.savedState.category)
         assertTrue(result.scrollToTop)
-        assertTrue(result.expand)
+        assertFalse(result.expand)
     }
 
-    @Test fun externalFilterOpenDrawerSyncsDraftCategoryOnly() {
+    @Test fun externalFilterOpenDrawerKeepsDrawerOpen() {
         val viewModel = viewModel()
-        val param = WardrobeParamFilter(
-            seasons = setOf(Season.AUTUMN),
-            colorFamily = ColorFamily.NEUTRAL,
-        )
-        viewModel.filterDraft = WardrobeFilterDraft(
-            WardrobeFilter.TOP, param, WardrobeSort.NAME,
-        )
         viewModel.filterDrawerOpen = true
         val saved = wardrobeSavedStateOf(
             query = "针织",
@@ -348,20 +315,13 @@ class WardrobeViewModel345Test {
         val result = viewModel.onExternalFilterRequest(
             9L to WardrobeFilter.OUTERWEAR, saved,
         )
-        assertFalse(result.scrollToTop)
+        assertTrue(result.scrollToTop)
         assertFalse(result.expand)
         assertTrue(viewModel.filterDrawerOpen)
         assertEquals(
             WardrobeFilter.OUTERWEAR.name, result.savedState.category,
         )
         assertEquals("针织", result.savedState.query)
-        // 草稿只同步品类，参数与排序原样保留，取消不撤外部效果。
-        assertEquals(
-            WardrobeFilterDraft(
-                WardrobeFilter.OUTERWEAR, param, WardrobeSort.NAME,
-            ),
-            viewModel.filterDraft,
-        )
     }
 
     @Test fun clearFilterFieldClearsEachFieldAndKeepsOthers() {
@@ -433,19 +393,6 @@ class WardrobeViewModel345Test {
         assertEquals("item-9", result.savedState.anchorItemId)
         assertEquals(12, result.savedState.firstVisibleIndex)
         assertEquals(34, result.savedState.firstVisibleOffset)
-    }
-
-    @Test fun openFilterDrawerOverwritesStaleDraft() {
-        val viewModel = viewModel()
-        viewModel.filterDraft = WardrobeFilterDraft(
-            WardrobeFilter.ACCESSORY,
-            WardrobeParamFilter(seasons = setOf(Season.WINTER)),
-            WardrobeSort.NAME,
-        )
-        viewModel.openFilterDrawer(
-            WardrobeFilter.TOP, WardrobeParamFilter(), WardrobeSort.RECENT,
-        )
-        assertEquals(WardrobeFilterDraft(WardrobeFilter.TOP), viewModel.filterDraft)
     }
 
     @Test fun clearAppliedFiltersLeavesDrawerAndCapsuleAlone() {

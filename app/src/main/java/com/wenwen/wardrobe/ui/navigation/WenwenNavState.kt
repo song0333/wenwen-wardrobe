@@ -61,13 +61,15 @@ data class WenwenNavState(
                 fields += entry.itemId.orEmpty()
                 fields += entry.outfitId.orEmpty()
                 fields += entry.segment.name
+                fields += entry.categoryKey.orEmpty()
+                fields += entry.focusItemId.orEmpty()
             }
         }
         return fields.joinToString(separator = "") { "${it.length}:$it" }
     }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 3
+        const val CURRENT_SCHEMA_VERSION = 4
 
         /** 旧版三栈 schema（v1 无分段字段，v2 有），解码迁移四栈。 */
         private const val LEGACY_SCHEMA_VERSION = 1
@@ -130,7 +132,7 @@ data class WenwenNavState(
                 fun next(): String? = fields.getOrNull(index++)
                 val schema = next()?.toIntOrNull() ?: return default()
                 if (schema !in 1..CURRENT_SCHEMA_VERSION) return default()
-                val tabs = if (schema == CURRENT_SCHEMA_VERSION) {
+                val tabs = if (schema >= 3) {
                     WenwenRoute.tabs
                 } else {
                     legacyTabs
@@ -140,7 +142,7 @@ data class WenwenNavState(
                 // v1 里设置还不是 Tab，写成 activeTab 时按设置 Tab 迁移。
                 val activeTab = when {
                     activeRoute.isTab -> activeRoute
-                    schema < CURRENT_SCHEMA_VERSION &&
+                    schema < 3 &&
                         activeRoute == WenwenRoute.Settings -> WenwenRoute.Settings
                     else -> WenwenRoute.Today
                 }
@@ -160,8 +162,11 @@ data class WenwenNavState(
                         val itemId = next()
                         val outfitId = next()
                         val segmentName = if (schema >= 2) next() else null
+                        val categoryKey = if (schema >= 4) next() else null
+                        val focusItemId = if (schema >= 4) next() else null
                         if (routeName == null || itemId == null || outfitId == null ||
-                            (schema >= 2 && segmentName == null)
+                            (schema >= 2 && segmentName == null) ||
+                            (schema >= 4 && (categoryKey == null || focusItemId == null))
                         ) {
                             return default()
                         }
@@ -188,6 +193,8 @@ data class WenwenNavState(
                                     itemId = itemId.ifEmpty { null },
                                     outfitId = outfitId.ifEmpty { null },
                                     segment = segment,
+                                    categoryKey = categoryKey?.ifEmpty { null },
+                                    focusItemId = focusItemId?.ifEmpty { null },
                                 )
                             } catch (e: IllegalArgumentException) {
                                 stackValid = false
@@ -226,7 +233,7 @@ data class WenwenNavState(
                     }
                 }
                 if (index != fields.size) return default()
-                if (schema < CURRENT_SCHEMA_VERSION) {
+                if (schema < 3) {
                     migrateLegacy(activeTab, stacks)
                 } else {
                     WenwenNavState(activeTab = activeTab, tabStacks = stacks)
@@ -330,6 +337,8 @@ fun wenwenSaveableStateKey(tab: WenwenRoute, entry: WenwenNavEntry): String {
         entry.route.name,
         entry.itemId.orEmpty(),
         entry.outfitId.orEmpty(),
+        entry.categoryKey.orEmpty(),
+        entry.focusItemId.orEmpty(),
     )
     return fields.joinToString(separator = "|") { "${it.length}:$it" }
 }

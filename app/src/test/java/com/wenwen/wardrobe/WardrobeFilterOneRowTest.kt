@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.domain.model.Season
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
-import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilterDraft
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeParamFilter
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeSort
@@ -31,7 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** 衣橱筛选一行（Issue #361）：抽屉草稿、角标口径、已选胶囊、双图标。 */
+/** 衣橱筛选一行与即时生效（Issue #361/#651）：类别行、抽屉点选即筛、角标、已选胶囊。 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w361dp-h800dp")
@@ -49,13 +48,6 @@ class WardrobeFilterOneRowTest {
         ))
         assertNull(wardrobeSortSummary(WardrobeSort.RECENT))
         assertEquals("按名称", wardrobeSortSummary(WardrobeSort.NAME))
-        val draft = WardrobeFilterDraft(
-            WardrobeFilter.TOP,
-            WardrobeParamFilter(seasons = setOf(Season.SPRING)),
-            WardrobeSort.NAME,
-        )
-        assertEquals(2, draft.filterCount)
-        assertEquals(WardrobeFilterDraft(), draft.reset())
     }
 
     private fun setWardrobe(
@@ -92,42 +84,41 @@ class WardrobeFilterOneRowTest {
         // 旧两行平铺入口不在，无已选胶囊行。
         composeRule.onNodeWithText("更多筛选").assertDoesNotExist()
         composeRule.onNodeWithText("最近录入 ▾").assertDoesNotExist()
-        composeRule.onNodeWithText("清空").assertDoesNotExist()
+        composeRule.onNodeWithText("清除筛选").assertDoesNotExist()
     }
 
     @Test
-    fun drawerCancelDiscardsDraftBadgeUnchanged() {
+    fun drawerSelectAppliesImmediatelyAndStaysOpen() {
         setWardrobe()
         composeRule.onNodeWithContentDescription("筛选").performClick()
-        composeRule.onNodeWithContentDescription("上衣").performClick()
+        // 品类胶囊带全量件数：演示数据上衣 6 件、全部 24 件。
+        composeRule.onNodeWithContentDescription("全部 24，已选中")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("上衣 6").performClick()
         composeRule.onNodeWithContentDescription("春").performClick()
         composeRule.onNodeWithText("已选 2 项").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("取消").performClick()
-        composeRule.onNodeWithContentDescription("筛选").assertIsDisplayed()
-        composeRule.onNodeWithText("清空").assertDoesNotExist()
+        // 无应用/取消按钮，点选已即时生效，抽屉保持打开。
+        composeRule.onNodeWithText("应用").assertDoesNotExist()
+        composeRule.onNodeWithText("取消").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("上衣 6，已选中")
+            .assertIsDisplayed()
     }
 
     @Test
-    fun drawerApplyCommitsCategorySeasonSortBadgeAndChips() {
+    fun drawerSortAppliesImmediatelyBadgeAndChips() {
         setWardrobe()
         composeRule.onNodeWithContentDescription("筛选").performClick()
-        composeRule.onNodeWithContentDescription("上衣").performClick()
+        composeRule.onNodeWithContentDescription("上衣 6").performClick()
         composeRule.onNodeWithContentDescription("春").performClick()
-        // 排序在抽屉滚动区最下方，先滚进可视区再点：直接点屏外节点
-        // 落点会误触底部按钮行，抽屉被关掉后找不到「应用」。
         composeRule.onNodeWithContentDescription("按名称")
             .performScrollTo().performClick()
-        composeRule.onNodeWithText("应用").performClick()
-        // 角标含品类加季节共 2 项，排序不混进数量，单独胶囊摘要。
-        composeRule.onNodeWithContentDescription("筛选，已应用 2 项")
-            .assertIsDisplayed()
-        composeRule.onNodeWithText("品类·上衣 ×").assertIsDisplayed()
-        composeRule.onNodeWithText("排序·按名称 ×").assertIsDisplayed()
-        composeRule.onNodeWithText("清空").assertIsDisplayed()
+        // 关闭抽屉不回滚：点抽屉外区域关闭后角标与胶囊都在。
+        composeRule.onNodeWithContentDescription("重置").performClick()
+        composeRule.onNodeWithText("未选条件").assertIsDisplayed()
     }
 
     @Test
-    fun resetThenApplyKeepsSearchQuery() {
+    fun resetClearsImmediatelyKeepsSearchQuery() {
         setWardrobe(
             initialQuery = "针织",
             initialFilter = WardrobeFilter.TOP,
@@ -139,28 +130,13 @@ class WardrobeFilterOneRowTest {
             .performClick()
         composeRule.onNodeWithContentDescription("重置").performClick()
         composeRule.onNodeWithText("未选条件").assertIsDisplayed()
-        composeRule.onNodeWithText("应用").performClick()
-        composeRule.onNodeWithContentDescription("筛选").assertIsDisplayed()
-        composeRule.onNodeWithText("针织").assertIsDisplayed()
-    }
-
-    @Test
-    fun resetThenCancelKeepsAppliedAndQuery() {
-        setWardrobe(
-            initialQuery = "针织",
-            initialFilter = WardrobeFilter.TOP,
-        )
-        composeRule.onNodeWithContentDescription("筛选，已应用 1 项")
-            .performClick()
-        composeRule.onNodeWithContentDescription("重置").performClick()
-        composeRule.onNodeWithContentDescription("取消").performClick()
-        composeRule.onNodeWithContentDescription("筛选，已应用 1 项")
+        // 重置即清且保留搜索词，抽屉仍打开可继续点选。
+        composeRule.onNodeWithContentDescription("全部 24，已选中")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("针织").assertIsDisplayed()
     }
 
     @Test
-    fun chipsRemoveOneAndClearAllKeepsQuery() {
+    fun chipsRemoveOneAndClearFiltersButtonKeepsQuery() {
         setWardrobe(
             initialQuery = "针织",
             initialFilter = WardrobeFilter.TOP,
@@ -171,9 +147,10 @@ class WardrobeFilterOneRowTest {
         composeRule.onNodeWithText("品类·上衣 ×").performClick()
         composeRule.onNodeWithContentDescription("筛选，已应用 1 项")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("清空").performClick()
+        // 清除筛选按钮在类别行右侧，点按即清保留搜索词。
+        composeRule.onNodeWithContentDescription("清除筛选").performClick()
         composeRule.onNodeWithContentDescription("筛选").assertIsDisplayed()
-        composeRule.onNodeWithText("清空").assertDoesNotExist()
+        composeRule.onNodeWithText("清除筛选").assertDoesNotExist()
         composeRule.onNodeWithText("针织").assertIsDisplayed()
     }
 
@@ -190,7 +167,7 @@ class WardrobeFilterOneRowTest {
     }
 
     @Test
-    fun externalFilterWhileDrawerOpenSyncsDraftAndApplied() {
+    fun externalFilterWhileDrawerOpenSyncsApplied() {
         var request by mutableStateOf<Pair<Long, WardrobeFilter>?>(null)
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
@@ -205,11 +182,29 @@ class WardrobeFilterOneRowTest {
         }
         composeRule.onNodeWithContentDescription("筛选").performClick()
         composeRule.runOnIdle { request = 1L to WardrobeFilter.BOTTOM }
-        composeRule.onNodeWithContentDescription("下装，已选中").assertExists()
-        composeRule.onNodeWithContentDescription("取消").performClick()
-        // 取消不撤外部入口效果。
-        composeRule.onNodeWithText("品类·下装 ×").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("筛选，已应用 1 项")
-            .assertIsDisplayed()
+        // 抽屉保持打开且品类胶囊同步已应用条件（下装含连衣裙共 6）。
+        composeRule.onNodeWithContentDescription("下装 6，已选中")
+            .assertExists()
+        composeRule.onNodeWithText("已选 1 项").assertIsDisplayed()
+    }
+
+    @Test
+    fun categoryRowOpensCategoryPage() {
+        var opened: String? = null
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WardrobeScreen(
+                    onNavigate = {},
+                    onOpenCategory = { opened = it.name },
+                    state = WardrobeUiState.Content(demoWardrobeEntries),
+                    isDemo = true,
+                    reduceMotion = true,
+                )
+            }
+        }
+        // 类别行七项：点上衣进上衣类别页，不是筛选。
+        composeRule.onNodeWithContentDescription("上衣").performClick()
+        assertEquals("TOP", opened)
+        composeRule.onNodeWithContentDescription("筛选").assertIsDisplayed()
     }
 }

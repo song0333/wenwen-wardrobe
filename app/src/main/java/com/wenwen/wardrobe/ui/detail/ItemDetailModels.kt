@@ -49,6 +49,10 @@ data class ItemDetailData(
      */
     val photos: List<ItemPhoto> = emptyList(),
     val liked: Boolean = false,
+    /** 备注原文（Issue #651）：类别页介绍页作介绍正文，无备注不占位。 */
+    val note: String? = null,
+    /** 标签原文（Issue #651）：类别页介绍页显标签，点按进编辑。 */
+    val tags: List<String> = emptyList(),
     /** 暂不参与推荐（Issue #342）：详情开关，切换即回写持久化。 */
     val excludeFromRecommendation: Boolean = false,
     val combos: List<ComboSuggestion> = listOf(

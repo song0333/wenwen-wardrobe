@@ -70,6 +70,8 @@ import com.wenwen.wardrobe.domain.model.WearSource
 import com.wenwen.wardrobe.domain.repository.ItemRepository
 import com.wenwen.wardrobe.domain.repository.OutfitRepository
 import com.wenwen.wardrobe.domain.repository.WearRecordRepository
+import com.wenwen.wardrobe.ui.category.CategoryDetailScreen
+import com.wenwen.wardrobe.ui.category.WardrobeCategory
 import com.wenwen.wardrobe.ui.detail.DetailPhotoRemoval
 import com.wenwen.wardrobe.ui.detail.ItemDetailData
 import com.wenwen.wardrobe.ui.detail.ItemDetailScreen
@@ -1073,6 +1075,20 @@ fun WenwenApp(
     // 是否真实单品，撤销按来源分流，不按当前列表猜。
     var detailDeletedSnapshot by remember {
         mutableStateOf<Pair<ItemDetailData, Boolean>?>(null)
+    }
+    // 类别二级页编辑回流（Issue #651）：从类别页进编辑记来源，
+    // 返回时停介绍页（令牌递增），改了类别则原地换新类别页定位。
+    var categoryEditOrigin by remember {
+        mutableStateOf<Pair<String, String>?>(null)
+    }
+    var categoryReturnIntroToken by remember { mutableStateOf(0L) }
+    LaunchedEffect(navState.currentEntry.route) {
+        val route = navState.currentEntry.route
+        if (route != WenwenRoute.WardrobeCategoryDetail &&
+            route != WenwenRoute.EditItem
+        ) {
+            categoryEditOrigin = null
+        }
     }
     var finalizeSessionSeq by remember { mutableIntStateOf(0) }
     var likedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -3582,6 +3598,25 @@ fun WenwenApp(
         detailDeletedSnapshot = null
         navigator.navigate(WenwenRoute.ItemDetail, itemId = itemId)
     }
+    // 衣橱类别二级页入口（Issue #651）：点类别进该类页，点瀑布流
+    // 单品进所属类别页定位那件；解析不到单品回全部类别页不崩。
+    fun openCategory(category: WardrobeCategory, focusItemId: String? = null) {
+        detailExternalMessage = null
+        detailDeletedSnapshot = null
+        navigator.navigate(
+            WenwenRoute.WardrobeCategoryDetail,
+            categoryKey = category.name,
+            focusItemId = focusItemId,
+        )
+    }
+    fun openWardrobeItem(itemId: String) {
+        val item = roomItems?.firstOrNull { it.id == itemId }
+        if (item == null) {
+            openItem(itemId)
+        } else {
+            openCategory(WardrobeCategory.of(item.category), itemId)
+        }
+    }
     fun openEdit(data: ItemDetailData) {
         editExternalMessage = null
         navigator.navigate(WenwenRoute.EditItem, itemId = data.id)
@@ -4485,7 +4520,9 @@ fun WenwenApp(
                     onNavigate = {
                         navigateRoute(it)
                     },
-                    onOpenItem = ::openItem,
+                    // 点瀑布流单品进所属类别页定位，点类别行进该类页（#651）
+                    onOpenItem = ::openWardrobeItem,
+                    onOpenCategory = { category -> openCategory(category) },
                     modifier = Modifier.fillMaxSize(),
                     // 生产传 Room 真实状态与照片，演示不进生产路径（Issue #164）。
                     state = wardrobeState,
@@ -4800,6 +4837,267 @@ fun WenwenApp(
                         openTryOn(outfit)
                     },
                     modifier = Modifier.fillMaxSize(),
+                )
+            } else if (route == WenwenRoute.WardrobeCategoryDetail) {
+                // 衣橱类别二级页 A2（Issue #651）：同类单品按衣橱
+                // 顺序，当前件照片组单独观察；喜欢、暂不推荐、记录
+                // 穿着、复制、删除撤销、用它搭、常搭全部复用详情
+                // 宿主逻辑，不复制第二套落库路径。
+                val category = WardrobeCategory.fromKey(
+                    targetFrame.entry.categoryKey,
+                )
+                val focusItemId = targetFrame.entry.focusItemId
+                var categoryCurrentId by remember(
+                    category.name, focusItemId,
+                ) { mutableStateOf(focusItemId) }
+                var categoryPhotos by remember(categoryCurrentId) {
+                    mutableStateOf<
+                        List<com.wenwen.wardrobe.domain.model.ItemPhoto>?,
+                        >(null)
+                }
+                LaunchedEffect(categoryCurrentId, itemPhotoRepository) {
+                    val currentId = categoryCurrentId
+                    if (currentId != null && itemPhotoRepository != null) {
+                        try {
+                            itemPhotoRepository.observePhotos(currentId)
+                                .collect { categoryPhotos = it }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            categoryPhotos = emptyList()
+                            detailExternalMessage = "角度图没读出来，先显示封面"
+                        }
+                    }
+                }
+                // 编辑回流：返回停介绍页；改了类别原地换新类别页
+                // 定位该件，不叠旧类别页。单品暂未回流时等观察
+                // 发射再判，离开类别与编辑两页后清来源防串页。
+                LaunchedEffect(
+                    categoryEditOrigin, roomItems, category.name,
+                ) {
+                    val origin = categoryEditOrigin
+                        ?: return@LaunchedEffect
+                    if (origin.first != category.name) return@LaunchedEffect
+                    val item = roomItems?.firstOrNull { it.id == origin.second }
+                        ?: return@LaunchedEffect
+                    categoryEditOrigin = null
+                    categoryReturnIntroToken++
+                    val owner = WardrobeCategory.of(item.category)
+                    if (category != WardrobeCategory.ALL && owner != category) {
+                        navigator.replaceCurrent(
+                            WenwenNavEntry(
+                                route = WenwenRoute.WardrobeCategoryDetail,
+                                categoryKey = owner.name,
+                                focusItemId = item.id,
+                            ),
+                        )
+                    }
+                }
+                val categoryItems = roomItems.orEmpty()
+                    .filter { category.contains(it.category) }
+                    .map { item ->
+                        item.toDetailData().copy(
+                            photos = if (item.id == categoryCurrentId) {
+                                categoryPhotos.orEmpty()
+                            } else {
+                                emptyList()
+                            },
+                            liked = item.id in likedIds,
+                            combos = detailCombosFor(
+                                item.id,
+                                roomOutfits.orEmpty(),
+                                roomItems.orEmpty(),
+                            ),
+                        )
+                    }
+                CategoryDetailScreen(
+                    category = category,
+                    items = categoryItems,
+                    focusItemId = focusItemId,
+                    loading = roomItems == null,
+                    errorMessage = if (
+                        wardrobeLoadFailed && categoryItems.isEmpty() &&
+                        roomItems != null
+                    ) {
+                        "衣橱没读出来，请返回上一页再试一次。"
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                    isDemo = false,
+                    reduceMotion = reduceMotion,
+                    externalMessage = detailExternalMessage,
+                    photoFileFor = photoFileFor,
+                    returnIntroToken = categoryReturnIntroToken,
+                    onBack = { requestSystemBack() },
+                    onCurrentItemChanged = { id ->
+                        if (categoryCurrentId != id) categoryCurrentId = id
+                    },
+                    onEdit = { data ->
+                        categoryEditOrigin = category.name to data.id
+                        openEdit(data)
+                    },
+                    onDataChanged = { applyDetailChange(it) },
+                    onRecordWear = ::applyDetailRecordWear,
+                    onDeleted = { data ->
+                        val persisted =
+                            roomItems?.any { it.id == data.id } == true
+                        val result = runCatching {
+                            editMutex.withLock {
+                                if (persisted && itemRepository != null) {
+                                    withContext(Dispatchers.IO) {
+                                        itemRepository.deleteItem(data.id)
+                                        runCatching {
+                                            tryOnSemiAuto
+                                                .onItemPhotosRemoved(
+                                                    data.id,
+                                                    System
+                                                        .currentTimeMillis(),
+                                                )
+                                        }.isFailure
+                                    }
+                                } else {
+                                    false
+                                }
+                            }
+                        }
+                        result.fold(
+                            onSuccess = { markerCleanupFailed ->
+                                detailDeletedSnapshot = data to persisted
+                                detailExternalMessage =
+                                    if (markerCleanupFailed) {
+                                        "已删除，试穿标记待下次重试撤销"
+                                    } else {
+                                        null
+                                    }
+                                persisted
+                            },
+                            onFailure = {
+                                detailExternalMessage =
+                                    "删除没成功，这件还在，可以再试一次"
+                                false
+                            },
+                        )
+                    },
+                    onUndoDelete = { data ->
+                        val snapshot = detailDeletedSnapshot
+                            ?.takeIf { it.first.id == data.id }
+                        if (snapshot == null) {
+                            false
+                        } else {
+                            val result = runCatching {
+                                editMutex.withLock {
+                                    if (snapshot.second &&
+                                        itemRepository != null
+                                    ) {
+                                        withContext(Dispatchers.IO) {
+                                            itemRepository.restoreItem(data.id)
+                                        }
+                                    }
+                                }
+                            }
+                            result.fold(
+                                onSuccess = {
+                                    detailDeletedSnapshot = null
+                                    detailExternalMessage = null
+                                    true
+                                },
+                                onFailure = {
+                                    detailExternalMessage =
+                                        "撤销没成功，这件还没回来，可以再点撤销"
+                                    false
+                                },
+                            )
+                        }
+                    },
+                    onClone = { data ->
+                        val service = intakeService
+                        val source = roomItems
+                            ?.firstOrNull { it.id == data.id }
+                        when {
+                            service == null || !intakeReal || source == null -> {
+                                detailExternalMessage =
+                                    "本地库还没接好，暂时不能复制"
+                                false
+                            }
+                            intakeQueueLoadFailed || intakeDraftCorrupt -> {
+                                detailExternalMessage =
+                                    "待确认队列读取失败，先别重复录入，重启 App 再试"
+                                false
+                            }
+                            else -> {
+                                val result = runCatching {
+                                    val draft = clonePendingItem(
+                                        source = source.copy(
+                                            photos = categoryPhotos
+                                                .orEmpty()
+                                                .ifEmpty { source.photos },
+                                        ),
+                                        pendingId = "pending-clone-" +
+                                            IntakeService.newShotId()
+                                                .removePrefix("shot-"),
+                                        photoPath = photoFileFor(
+                                            source.photoHash,
+                                        )?.absolutePath,
+                                        coverEditedAt =
+                                            System.currentTimeMillis(),
+                                    )
+                                    withContext(intakePersistDispatcher) {
+                                        intakePersistMutex.withLock {
+                                            service.enqueueClone(draft)
+                                        }
+                                    }
+                                }
+                                result.fold(
+                                    onSuccess = { enqueued ->
+                                        intakeQueue = refreshPhotoPaths(
+                                            enqueued.queue,
+                                        )
+                                        detailExternalMessage = null
+                                        openPendingQueue(
+                                            focusItemId = enqueued.item.id,
+                                        )
+                                        true
+                                    },
+                                    onFailure = { error ->
+                                        if (error is CancellationException) {
+                                            throw error
+                                        }
+                                        detailExternalMessage =
+                                            "复制没存上，原来的这件没动，可以再试一次"
+                                        false
+                                    },
+                                )
+                            }
+                        }
+                    },
+                    onUseInOutfit = { id ->
+                        val item = matchController.poolItems
+                            .firstOrNull { it.id == id }
+                            ?: roomItems?.firstOrNull { it.id == id }
+                                ?.toMatchItem()
+                        handlePreLock(
+                            LockGate.EntrySource.DetailUse,
+                            item,
+                        ) { detailExternalMessage = it }
+                    },
+                    onOpenCombo = { combo ->
+                        // 常搭卡按标记进收藏/喜欢列表，与详情同口径。
+                        when {
+                            combo.isFavorite -> navigator.navigate(
+                                WenwenRoute.MyOutfits,
+                                segment = SavedOutfitSegment.Favorites,
+                            )
+                            combo.isLiked -> navigator.navigate(
+                                WenwenRoute.MyOutfits,
+                                segment = SavedOutfitSegment.Likes,
+                            )
+                            else -> navigator.navigate(WenwenRoute.Match)
+                        }
+                    },
+                    onImportClick = {
+                        navigator.navigate(WenwenRoute.Import)
+                    },
                 )
             } else if (route == WenwenRoute.ItemDetail) {
                 val itemId = targetFrame.entry.itemId

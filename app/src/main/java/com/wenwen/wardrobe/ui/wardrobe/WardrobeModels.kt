@@ -41,15 +41,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * 衣橱页分类胶囊。顺序和文案对基准图：全部、上衣、下装、外套、鞋包、配饰。
- * 鞋包合并鞋和包两类，裙装归下装，其余归配饰，映射只在这里定一次。
+ * 衣橱页分类筛选。顺序和文案对 A2 定版（Issue #651）：全部、
+ * 外套、上衣、下装、鞋、包、配饰，鞋与包分开，裙装归下装，
+ * 其余归配饰；与类别二级页 WardrobeCategory 同一份映射。
+ * 旧保存态里的 SHOES_BAG 已无对应枚举，恢复时丢该项回全部。
  */
 enum class WardrobeFilter(val label: String, val categories: Set<Category>?) {
     ALL("全部", null),
+    OUTERWEAR("外套", setOf(Category.OUTERWEAR)),
     TOP("上衣", setOf(Category.TOP)),
     BOTTOM("下装", setOf(Category.BOTTOM, Category.DRESS)),
-    OUTERWEAR("外套", setOf(Category.OUTERWEAR)),
-    SHOES_BAG("鞋包", setOf(Category.SHOES, Category.BAG)),
+    SHOES("鞋", setOf(Category.SHOES)),
+    BAG("包", setOf(Category.BAG)),
     ACCESSORY("配饰", setOf(Category.ACCESSORY, Category.OTHER)),
 }
 
@@ -1001,23 +1004,6 @@ fun wardrobeSearchIconTintFraction(progress: Float): Float =
  */
 fun wardrobeSearchClearAlpha(progress: Float): Float =
     1f - wardrobeSearchSmoothStep(progress.coerceIn(0f, 1f) / 0.25f)
-
-/**
- * 筛选抽屉草稿（Issue #361）：打开时复制已应用的品类、参数与排序，
- * 抽屉内只改草稿；点应用一次提交，取消、点外关闭、系统返回丢弃草稿；
- * 重置只清草稿，不清搜索词。搜索词不进草稿，搜索与筛选互不清对方。
- */
-data class WardrobeFilterDraft(
-    val category: WardrobeFilter = WardrobeFilter.ALL,
-    val paramFilter: WardrobeParamFilter = WardrobeParamFilter(),
-    val sort: WardrobeSort = WardrobeSort.RECENT,
-) {
-    /** 草稿里的筛选数量，口径与已应用角标一致，不含排序。 */
-    val filterCount: Int get() = wardrobeAppliedFilterCount(category, paramFilter)
-
-    /** 重置只清草稿：品类、参数、非默认排序回默认，仍需点应用才提交。 */
-    fun reset(): WardrobeFilterDraft = WardrobeFilterDraft()
-}
 
 /** 已应用筛选数量（Issue #361 角标口径）：含品类与参数，不含搜索词与排序。 */
 fun wardrobeAppliedFilterCount(

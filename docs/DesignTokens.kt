@@ -817,6 +817,22 @@ object WenwenTokens {
         val searchIconLeftPaddingExpanded: Dp = 16.dp
         val searchIconLeftPaddingCollapsed: Dp = 10.dp
         val searchHeaderHeight: Dp = 48.dp // 瀑布流头跟手擦洗区间，与收起阈值同值分名
+        val categoryRowHeight: Dp = 44.dp // 类别行高（Issue #651），胶囊视觉 30 热区 44
+    }
+
+    // 衣橱类别二级页 A2 几何（Issue #651，用户 2026-12-27 定版）：
+    // 大图 424 占 800 屏高 53%，两排 60 小图可见 10 件加露边，
+    // 页边距 16 与二级顶栏对齐；小屏与大字体大图弹性收缩保一屏。
+    object WardrobeCategory {
+        val pageMargin: Dp = 16.dp       // 页左右边距，与二级顶栏边距一致
+        val heroHeight: Dp = 424.dp      // 大图高，800 屏高占比 53%
+        val heroMinHeight: Dp = 240.dp   // 小屏弹性收缩下限，保名称小图按钮一屏
+        val thumbSize: Dp = 60.dp        // 两排小图边长，可见 5 列共 10 件
+        val thumbGap: Dp = 4.dp          // 小图横纵间距，下一列露边约 9
+        val thumbBorderWidth: Dp = 2.dp  // 选中小图粉框宽
+        val nameRowHeight: Dp = 44.dp    // 名称加爱心行高，爱心热区 44
+        val introPadding: Dp = 20.dp     // 介绍页白卡内距
+        val menuTopOffset: Dp = 52.dp    // 更多菜单距顶偏移，贴二级顶栏下沿
     }
 
     // 长按预览组件几何（Issue #486 第三波 E2 第一片，零差异同值）。
