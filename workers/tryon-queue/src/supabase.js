@@ -25,6 +25,8 @@ export const SUPABASE_BUCKET = "tryon-private";
 const READABLE_TABLES = new Set(["tryon_jobs", "pending_deletes", "photo_markers", "tryon_consents", "tryon_usage_daily"]);
 // tryon_devices is deliberately NOT readable: credential hashes are
 // only ever compared inside SQL RPCs, never returned to the Worker.
+// tryon_config_codes / tryon_config_code_rate (#645) are likewise
+// RPC-only: code HMACs and config ciphertext are never select-able.
 const RPC_FUNCTIONS = new Set([
   "tryon_create_job",
   "tryon_transition",
@@ -45,6 +47,10 @@ const RPC_FUNCTIONS = new Set([
   "tryon_expire_marker",
   "tryon_remove_marker_record",
   "tryon_purge_audit",
+  "tryon_create_config_code",
+  "tryon_redeem_config_code",
+  "tryon_reset_config_code_rate",
+  "tryon_purge_config_codes",
 ]);
 
 // Object paths are server-generated and content-addressed. Anything
@@ -57,6 +63,13 @@ const OBJECT_PATH_PATTERN =
 
 export function isAllowedObjectPath(path) {
   return typeof path === "string" && OBJECT_PATH_PATTERN.test(path);
+}
+
+/** Config-code HMACs are lowercase hex SHA-256; anything else (in
+ *  particular a plaintext code) is refused before it can be sent. */
+function assertConfigCodeHash(hash) {
+  if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash))
+    throw new Error("config code hash shape");
 }
 
 const JOB_COLUMNS =
@@ -163,6 +176,7 @@ export class SupabaseStore {
     this.supportsUsage = true;
     this.supportsAudit = true;
     this.supportsDeviceCredential = true;
+    this.supportsConfigCodes = true;
   }
 
   headers(extra = {}) {
@@ -514,6 +528,71 @@ export class SupabaseStore {
       p_marker_id: markerId,
     });
     return out === true;
+  }
+
+  // ------------------------------------------- config codes (#645)
+  // Only HMACs and AES-GCM ciphertext cross this boundary; plaintext
+  // codes and plaintext config never reach Supabase. Atomicity
+  // (revoke-old + insert, rate counting + redeem state) lives in
+  // the RPC transactions in supabase/schema.sql.
+  async createConfigCode({ id, qrHash, shortHash, ciphertext,
+      cryptoKeyVersion, createdAtMs, expiresAtMs }) {
+    assertConfigCodeHash(qrHash);
+    assertConfigCodeHash(shortHash);
+    if (typeof ciphertext !== "string" || ciphertext.length === 0 ||
+        ciphertext.length > 128 * 1024)
+      throw new Error("config ciphertext shape");
+    const out = await this.rpc("tryon_create_config_code", {
+      p_id: id, p_qr_hash: qrHash, p_short_hash: shortHash,
+      p_ciphertext: ciphertext, p_crypto_key_version: cryptoKeyVersion,
+      p_created_ms: createdAtMs, p_expires_ms: expiresAtMs,
+    });
+    return {
+      status: out?.status ?? "error",
+      id: out?.id ?? null,
+      expiresAtMs: out?.expires_at_ms == null ? null : Number(out.expires_at_ms),
+      revokedCount: out?.revoked_count ?? 0,
+    };
+  }
+
+  async redeemConfigCode({ kind, codeHashes, idempotencyHashes, nowMs,
+      minuteBucketMs, dayBucketMs, minuteLimit, dayLimit,
+      retryWindowMs, maxRedeemCount }) {
+    if (kind !== "qr" && kind !== "short") throw new Error("config code kind");
+    for (const hash of codeHashes) assertConfigCodeHash(hash);
+    for (const hash of Object.values(idempotencyHashes))
+      assertConfigCodeHash(hash);
+    const out = await this.rpc("tryon_redeem_config_code", {
+      p_kind: kind, p_code_hashes: codeHashes,
+      p_idempotency_hashes: idempotencyHashes, p_now_ms: nowMs,
+      p_minute_bucket_ms: minuteBucketMs, p_day_bucket_ms: dayBucketMs,
+      p_minute_limit: minuteLimit, p_day_limit: dayLimit,
+      p_retry_window_ms: retryWindowMs, p_max_redeem_count: maxRedeemCount,
+    });
+    return {
+      status: out?.status ?? "error",
+      recordId: out?.record_id ?? null,
+      ciphertext: out?.ciphertext ?? null,
+      cryptoKeyVersion: out?.crypto_key_version ?? null,
+      redeemCount: out?.redeem_count ?? null,
+    };
+  }
+
+  async resetConfigCodeRate({ kind, minuteBucketMs, dayBucketMs }) {
+    if (!["qr", "short", "all"].includes(kind))
+      throw new Error("config code kind");
+    const out = await this.rpc("tryon_reset_config_code_rate", {
+      p_kind: kind, p_minute_bucket_ms: minuteBucketMs,
+      p_day_bucket_ms: dayBucketMs,
+    });
+    return { status: out?.status ?? "error", deleted: out?.deleted ?? 0 };
+  }
+
+  async purgeConfigCodes({ nowMs, retryWindowMs }) {
+    const out = await this.rpc("tryon_purge_config_codes", {
+      p_now_ms: nowMs, p_retry_window_ms: retryWindowMs,
+    });
+    return typeof out === "number" ? out : 0;
   }
 
   // ------------------------------------------------------------- audit

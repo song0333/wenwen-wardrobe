@@ -21,6 +21,11 @@
 // - Downloaded input photos live only in the temp state dir (0700/0600),
 //   are refused inside any git worktree (photos must not enter the public
 //   repo), and are deleted on successful result/fail or via `cleanup`.
+// - `config-code <file>` (#645) reads a signed config file (refused
+//   inside a git worktree: it carries the App token), asks the Worker
+//   for a one-time QR + short code pair and prints them once to this
+//   terminal only. Codes are never written to disk by this tool;
+//   stdout therefore contains live codes - do not pipe it into logs.
 //
 // Exit codes: 0 ok, 1 usage/config, 2 network or server error,
 // 3 state conflict (already claimed / cancelled / stale claim).
@@ -144,7 +149,7 @@ export function parseArgs(argv) {
     if (arg === "--json") flags.json = true;
     else if (arg === "--cleanup-result") flags.cleanupResult = true;
     else if (arg === "--expired") flags.expired = true;
-    else if (arg === "--reason" || arg === "--dir") {
+    else if (arg === "--reason" || arg === "--dir" || arg === "--kind") {
       const value = rest[++i];
       if (value === undefined) throw new CliError(`${arg} 缺少取值。`);
       flags[arg.slice(2)] = value;
@@ -714,6 +719,93 @@ function cmdCleanup(dir, id, flags) {
   });
 }
 
+export const LONG_CODE_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+export const SHORT_CODE_PATTERN = /^[0-9]{8}$/;
+
+/** "12345678" -> "1234 5678" for reading over chat; the App strips
+ *  the space again. */
+export function formatShortCode(code) {
+  return `${code.slice(0, 4)} ${code.slice(4)}`;
+}
+
+/** Validate a config-code create response before printing anything:
+ *  the QR payload must be exactly the no-u form carrying the same
+ *  long code, so a confused or hostile endpoint cannot get this
+ *  terminal to display a payload pointing somewhere else. */
+export function validateConfigCodeResponse(data) {
+  if (!data || !LONG_CODE_PATTERN.test(data.qrCode ?? "") ||
+      !SHORT_CODE_PATTERN.test(data.shortCode ?? "") ||
+      data.qrPayload !==
+        `wenwen-tryon://config-code?v=1&c=${data.qrCode}` ||
+      typeof data.expiresAt !== "string" ||
+      !Number.isFinite(Date.parse(data.expiresAt)))
+    throw new CliError(
+      "队列返回的兑换码响应形状不对，停下核对，不要把任何内容发给朋友。", 2);
+  return data;
+}
+
+/** Apply for a one-time QR + short code pair for a signed config
+ *  file (#645). Master operator token only (the Worker refuses
+ *  scoped tokens). No retry: a lost response means the pair exists
+ *  but was never seen - run the command again, the new application
+ *  revokes the unseen pair. Codes print once, to this terminal. */
+async function cmdConfigCode(client, file, flags) {
+  if (!file) throw new CliError("用法：config-code <签名配置文件>");
+  const configPath = resolve(file);
+  if (!existsSync(configPath))
+    throw new CliError(`配置文件不存在：${configPath}`);
+  // Judge by the real target: a symlink outside the repo pointing
+  // in must not smuggle a token-bearing config out of the worktree.
+  if (isInsideGitWorktree(realpathSync(configPath)))
+    throw new CliError(
+      "拒绝读取 git 仓库内的配置文件：里面有 App 令牌，不许进公开仓库。" +
+      "把配置文件放到仓库外再申请。");
+  const bytes = readFileSync(configPath);
+  if (bytes.length === 0 || bytes.length > 64 * 1024)
+    throw new CliError("配置文件为空或超过 64KB 上限，重新生成配置再申请。");
+  let configText;
+  try {
+    configText = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new CliError("配置文件不是 UTF-8 文本，重新生成配置再申请。");
+  }
+  const data = validateConfigCodeResponse(await client.callJson(
+    "/v1/operator/config-codes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ config: configText }),
+    }));
+  print({
+    qrCode: data.qrCode, qrPayload: data.qrPayload,
+    shortCode: data.shortCode, expiresAt: data.expiresAt,
+  }, flags.json, () => {
+    console.log("一次性兑换码已生成，只显示这一次，服务端不存明文码：");
+    console.log(`  二维码载荷：${data.qrPayload}`);
+    console.log(`  短码：${formatShortCode(data.shortCode)}`);
+    console.log(`  过期：${data.expiresAt}`);
+    console.log("二维码用载荷生成图片发给朋友，或直接发短码。任一通道兑换成功后另一通道同时失效；重新申请会撤销这一对。不要把本终端输出贴进日志或公开渠道。");
+  });
+}
+
+/** Reset the redeem rate quota (#645) after guessing spam exhausts
+ *  the short-code bucket. Master operator token only. */
+async function cmdConfigCodeReset(client, flags) {
+  const kind = flags.kind ?? "short";
+  if (!["qr", "short", "all"].includes(kind))
+    throw new CliError("--kind 只能是 qr、short 或 all。");
+  const data = await client.callJson(
+    "/v1/operator/config-codes/rate-reset", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind }),
+    });
+  if (data.reset !== true)
+    throw new CliError("队列没有确认额度重置，停下核对。", 2);
+  print({ reset: true, kind }, flags.json, () => {
+    console.log(`已重置 ${kind} 兑换额度（当前分钟与今日桶）。`);
+  });
+}
+
 const USAGE = `用法（令牌与地址只从环境变量读）：
   TRYON_QUEUE_BASE=https://... TRYON_OPERATOR_TOKEN=... node tryon-operator.mjs <命令>
 
@@ -726,6 +818,8 @@ const USAGE = `用法（令牌与地址只从环境变量读）：
   result <id> <结果图> [--cleanup-result]  回传结果，成功后删本地输入照片
   fail <id> --reason "一句话原因"     标记失败，删队列与本地照片
   cleanup <id> | cleanup --expired  只删本地临时照片与状态
+  config-code <签名配置文件>         申请一次性二维码载荷加短码（主令牌，只显示一次）
+  config-code-reset [--kind short|qr|all]  重置兑换限速额度（主令牌，默认 short）
 
 环境变量：TRYON_QUEUE_BASE（必填，无默认）、TRYON_OPERATOR_TOKEN（必填）、
 TRYON_ALLOW_LOCAL_HTTP=1（仅本机 HTTP 验证例外）、TRYON_OPERATOR_STATE_DIR（可选）。
@@ -743,6 +837,8 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     case "result": return cmdResult(makeClient(env), dir, positional[0], positional[1], flags);
     case "fail": return cmdFail(makeClient(env), dir, positional[0], flags);
     case "cleanup": return cmdCleanup(dir, positional[0], flags);
+    case "config-code": return cmdConfigCode(makeClient(env), positional[0], flags);
+    case "config-code-reset": return cmdConfigCodeReset(makeClient(env), flags);
     case undefined:
     case "help":
     case "--help":

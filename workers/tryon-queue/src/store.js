@@ -160,11 +160,17 @@ export class MemoryStore {
     this.markers = new Map(); // markerId -> marker
     this.usage = new Map(); // day -> { jobs, bytes }
     this.audit = [];
+    // Config redemption codes (#645): id -> record holding only code
+    // HMACs, the AES-GCM ciphertext and lifecycle fields; rate
+    // buckets keyed `${kind}:${window}:${bucketStartMs}`.
+    this.configCodes = new Map();
+    this.configCodeRate = new Map();
     this.supportsConsent = true;
     this.supportsMarkers = true;
     this.supportsUsage = true;
     this.supportsAudit = true;
     this.supportsDeviceCredential = true;
+    this.supportsConfigCodes = true;
   }
 
   // Device credential binding (P0): the App generates a random
@@ -650,6 +656,122 @@ export class MemoryStore {
     return before - this.audit.length;
   }
 
+  // ------------------------------------------------- config codes (#645)
+  // Synchronous critical sections (no await between check and set),
+  // mirroring the Supabase RPC transactions: create revokes every
+  // previous record and inserts the new one atomically; redeem
+  // counts the global rate buckets and advances the record state in
+  // the same section, so concurrent redeems linearize and only the
+  // first (plus same-idempotency-key retries) succeeds. Only HMACs
+  // and ciphertext are stored, never a plaintext code or config.
+
+  async createConfigCode({ id, qrHash, shortHash, ciphertext,
+      cryptoKeyVersion, createdAtMs, expiresAtMs }) {
+    for (const record of this.configCodes.values())
+      if (record.qrHash === qrHash || record.shortHash === shortHash)
+        return { status: "conflict" };
+    let revokedCount = 0;
+    for (const record of this.configCodes.values()) {
+      if (record.revokedAtMs === null) {
+        record.revokedAtMs = createdAtMs;
+        record.ciphertext = null; // revoked: ciphertext deleted now
+        revokedCount++;
+      }
+    }
+    this.configCodes.set(id, {
+      id, qrHash, shortHash, ciphertext, cryptoKeyVersion,
+      createdAtMs, expiresAtMs, redeemedAtMs: null, redeemCount: 0,
+      revokedAtMs: null, idempotencyHash: null,
+    });
+    return { status: "created", id, expiresAtMs, revokedCount };
+  }
+
+  async redeemConfigCode({ kind, codeHashes, idempotencyHashes, nowMs,
+      minuteBucketMs, dayBucketMs, minuteLimit, dayLimit,
+      retryWindowMs, maxRedeemCount }) {
+    // Global buckets count every well-formed attempt, including the
+    // ones that trip the limit; the operator reset clears them.
+    const minuteKey = `${kind}:minute:${minuteBucketMs}`;
+    const dayKey = `${kind}:day:${dayBucketMs}`;
+    const minuteCount = (this.configCodeRate.get(minuteKey) ?? 0) + 1;
+    const dayCount = (this.configCodeRate.get(dayKey) ?? 0) + 1;
+    this.configCodeRate.set(minuteKey, minuteCount);
+    this.configCodeRate.set(dayKey, dayCount);
+    if (minuteCount > minuteLimit || dayCount > dayLimit)
+      return { status: "rate_limited" };
+    const hashField = kind === "qr" ? "qrHash" : "shortHash";
+    // Candidate hashes span key versions; prefer the unrevoked,
+    // newest match (same short code reissued after a rotation).
+    const record = [...this.configCodes.values()]
+      .filter((candidate) => codeHashes.includes(candidate[hashField]))
+      .sort((a, b) =>
+        (a.revokedAtMs !== null) - (b.revokedAtMs !== null) ||
+        b.createdAtMs - a.createdAtMs)[0] ?? null;
+    if (!record) return { status: "not_found" };
+    const terminal = record.revokedAtMs !== null ||
+      nowMs >= record.expiresAtMs || record.ciphertext === null;
+    if (terminal) {
+      record.ciphertext = null;
+      return { status: "not_found" };
+    }
+    const idempotencyHash =
+      idempotencyHashes[String(record.cryptoKeyVersion)] ?? null;
+    if (idempotencyHash === null) return { status: "not_found" };
+    if (record.redeemedAtMs === null) {
+      record.redeemedAtMs = nowMs;
+      record.redeemCount = 1;
+      record.idempotencyHash = idempotencyHash;
+    } else if (nowMs <= record.redeemedAtMs + retryWindowMs &&
+        record.redeemCount < maxRedeemCount &&
+        record.idempotencyHash === idempotencyHash) {
+      record.redeemCount++;
+    } else {
+      if (nowMs > record.redeemedAtMs + retryWindowMs)
+        record.ciphertext = null; // retry window over: delete ciphertext
+      return { status: "not_found" };
+    }
+    return {
+      status: "ok", recordId: record.id, ciphertext: record.ciphertext,
+      cryptoKeyVersion: record.cryptoKeyVersion,
+      redeemCount: record.redeemCount,
+    };
+  }
+
+  /** Operator quota reset: clear the current minute/day buckets for
+   *  one kind (or both), so an exhausted short-code day quota caused
+   *  by guessing spam can be recovered without waiting for midnight. */
+  async resetConfigCodeRate({ kind, minuteBucketMs, dayBucketMs }) {
+    let deleted = 0;
+    for (const k of kind === "all" ? ["qr", "short"] : [kind]) {
+      if (this.configCodeRate.delete(`${k}:minute:${minuteBucketMs}`)) deleted++;
+      if (this.configCodeRate.delete(`${k}:day:${dayBucketMs}`)) deleted++;
+    }
+    return { status: "reset", deleted };
+  }
+
+  /** Delete ciphertexts whose record is revoked, expired, or past
+   *  the retry window; drop rate buckets older than two days. Audit
+   *  metadata (hashes, times, counts) is retained. */
+  async purgeConfigCodes({ nowMs, retryWindowMs }) {
+    let purged = 0;
+    for (const record of this.configCodes.values()) {
+      const done = record.revokedAtMs !== null ||
+        nowMs >= record.expiresAtMs ||
+        (record.redeemedAtMs !== null &&
+          nowMs > record.redeemedAtMs + retryWindowMs);
+      if (done && record.ciphertext !== null) {
+        record.ciphertext = null;
+        purged++;
+      }
+    }
+    for (const key of this.configCodeRate.keys()) {
+      const bucket = Number(key.split(":")[2]);
+      if (bucket < nowMs - 2 * 24 * 60 * 60 * 1000)
+        this.configCodeRate.delete(key);
+    }
+    return purged;
+  }
+
   async putObject(key, bytes, contentType) {
     this.objects.set(key, { bytes: new Uint8Array(bytes), contentType });
   }
@@ -928,6 +1050,8 @@ export class D1R2Store {
     // marker cache remain Supabase-only and fail closed here.
     this.supportsUsage = true;
     this.supportsDeviceCredential = true;
+    // Config codes (#645) are Supabase-only; handler answers 503.
+    this.supportsConfigCodes = false;
   }
 
   async enrollDevice({ deviceIdHash, credentialHash, nowMs }) {
@@ -1447,6 +1571,8 @@ export class DoKvStore {
     // not per-isolate counters. Consent/markers stay Supabase-only.
     this.supportsUsage = true;
     this.supportsDeviceCredential = true;
+    // Config codes (#645) are Supabase-only; handler answers 503.
+    this.supportsConfigCodes = false;
   }
 
   async enrollDevice(args) { return this.rpc("enrollDevice", args); }
