@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -287,8 +288,9 @@ class BottomBarScreenTest {
         composeRule.onNodeWithContentDescription("衣橱，已选中").assertIsDisplayed()
     }
 
-    @Test fun backToTopTabMorphsLabelAndClicksBackToTop() {
-        // Issue #627：回顶态只变形衣橱 Tab，点按走回顶不走切 Tab。
+    @Test fun backToTopTabKeepsLabelAndClicksBackToTop() {
+        // Issue #627/#639：回顶态只换图标、可见标签保持「衣橱」，
+        // 读屏描述保留「回到顶部，已选中」，点按走回顶不走切 Tab。
         var backToTopClicks = 0
         var selectClicks = 0
         composeRule.setContent {
@@ -301,7 +303,11 @@ class BottomBarScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText("回到顶部").assertIsDisplayed()
+        composeRule.onNodeWithText("衣橱").assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodesWithText("回到顶部")
+                .fetchSemanticsNodes().isEmpty(),
+        )
         composeRule.onNodeWithContentDescription("回到顶部，已选中")
             .performClick()
         assertEquals(1, backToTopClicks)

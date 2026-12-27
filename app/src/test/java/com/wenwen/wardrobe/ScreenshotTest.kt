@@ -940,8 +940,8 @@ MyOutfitsShot(
         capture("src/test/screenshots/wardrobe-bottombar-hidden-dark.png")
     }
 
-    // 底栏回顶态（Issue #627）：上滑显示，衣橱图标变 B 半圆
-    // 代钩、标签回到顶部，选中胶囊罩图标加文字不变。
+    // 底栏回顶态（Issue #627/#639）：上滑显示，衣橱图标变 B 半圆
+    // 代钩、可见标签保持「衣橱」，选中胶囊罩图标加文字不变。
     @Test fun wardrobeBottomBarBackToTopLight() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
