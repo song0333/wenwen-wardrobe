@@ -1,0 +1,37 @@
+{
+  "coordinate_system": {
+    "design": "361x800",
+    "impl": "361x800",
+    "source_px_width": 361
+  },
+  "elements": [
+    {
+      "name": "627 底栏栏体（有字不变）",
+      "design": { "x": 0, "y": 736, "w": 361, "h": 64 },
+      "impl": { "x": 0, "y": 736, "w": 361, "h": 64 },
+      "check_fields": ["x", "y", "w", "h"],
+      "basis": "BottomBar.height 64dp 令牌，361x800 回顶态基准图栏体顶边 y736 量测，亮暗同位"
+    },
+    {
+      "name": "627 选中胶囊罩图标加文字",
+      "design": { "x": 81, "y": 742, "w": 56, "h": 52 },
+      "impl": { "x": 81, "y": 742, "w": 56, "h": 52 },
+      "check_fields": ["x", "y", "w", "h"],
+      "basis": "胶囊 56x52、pillTopInset 6 令牌推导，衣橱槽中心 109，回到顶部四字在胶囊内，基准图核对"
+    },
+    {
+      "name": "627 回顶图标",
+      "design": { "x": 98, "y": 748, "w": 22, "h": 22 },
+      "impl": { "x": 98, "y": 748, "w": 22, "h": 22 },
+      "check_fields": ["x", "y", "w", "h"],
+      "basis": "图标盒 22dp 令牌居中于胶囊，B 半圆穹顶加原衣架三角，基准图放大核对"
+    },
+    {
+      "name": "627 内容底部留白",
+      "design": { "x": 0, "y": 708, "w": 361, "h": 92 },
+      "impl": { "x": 0, "y": 708, "w": 361, "h": 92 },
+      "check_fields": ["x", "y", "w", "h"],
+      "basis": "contentBottomPadding 92dp 令牌，隐藏态基准图内容末行位置与常态一致不跳"
+    }
+  ]
+}
