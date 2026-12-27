@@ -897,27 +897,27 @@ object WenwenTokens {
         // 部位名加件数加当前件名截断），中列洗色区单品
         // contain 完整显示，两侧露边在容器内渐隐，分页点
         // 仅多页。高度账 361x800 真机口径闭合：状态栏 42 加
-        // 标题 64 加下距 4 加 AI 条 30 加四卡 132/140/140/96
-        // 加卡间距 6x3 加卡按钮距 18 加按钮视觉 40 加按钮
+        // 标题 64 加下距 4 加 AI 条 30 加四卡 148/156/156/100
+        // 加卡间距 4x3 加卡按钮距 8 加按钮视觉 40 加按钮
         // 底栏距 4 加底栏 64 加底边距 8 等于 800；无 AI 理由
         // 时 30 余量落卡按钮距，按钮位置不变；小屏与 140%
         // 字体卡高弹性收缩保一屏不滚动，不裁字不缩热区。
-        val containerCardHeightOuter: Dp = 132.dp // 外套容器卡总高含标题与分页点
-        val containerCardHeightTopBottom: Dp = 140.dp // 上衣与下装容器卡总高
-        val containerCardHeightShoes: Dp = 96.dp // 鞋容器卡总高
-        val containerCardGap: Dp = 6.dp     // 容器卡之间纵向间隔
+        val containerCardHeightOuter: Dp = 148.dp // 外套容器卡总高含标题与分页点
+        val containerCardHeightTopBottom: Dp = 156.dp // 上衣与下装容器卡总高
+        val containerCardHeightShoes: Dp = 100.dp // 鞋容器卡总高
+        val containerCardGap: Dp = 4.dp     // 容器卡之间纵向间隔
         val containerTitleRowHeight: Dp = 26.dp // 卡内标题行高（chip 加部位名加件数）
         val containerChipSize: Dp = 24.dp   // 标题行部位图标 chip 边长
         val containerPaddingH: Dp = 12.dp   // 容器卡标题行左右内距
         val containerPaddingTop: Dp = 8.dp  // 容器卡顶内距，标题行上沿
-        val centerWashWidth: Dp = 134.dp    // 中列洗色区宽，单品 contain 完整显示
+        val centerWashWidth: Dp = 190.dp    // 中列洗色区宽，单品 contain 完整显示
         val containerPageSpacing: Dp = 8.dp // 横滑页间距，露边在容器内
-        val containerFadeWidth: Dp = 48.dp  // 两侧露边渐隐到容器底的宽度
+        val containerFadeWidth: Dp = 24.dp  // 两侧露边渐隐到容器底的宽度
         val containerDotsHeight: Dp = 12.dp // 分页点行高，仅多页占高
         val headerContentGap: Dp = 4.dp     // 标题下距，省出高度归内容区
         val aiStripHeight: Dp = 24.dp       // AI 理由条视觉高，有真实理由才显示
         val aiStripGap: Dp = 6.dp           // AI 条到首卡间距，与条高合计 30 入账
-        val cardButtonGap: Dp = 18.dp       // 末卡到按钮距，无 AI 时承接余量
+        val cardButtonGap: Dp = 8.dp       // 末卡到按钮距，无 AI 时承接余量
         val actionButtonHeight: Dp = 40.dp  // 底部按钮视觉高（#625 调低）
         val actionButtonHitHeight: Dp = 48.dp // 按钮热区高，独立外扩不占布局高
         val actionButtonBottomGap: Dp = 4.dp // 按钮到栏顶距，底边距 8 另计
