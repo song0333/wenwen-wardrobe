@@ -1,0 +1,15 @@
+# QC-04 更新（Issue #665，接 R-01）：mock 硬隔离——本旅程只断言
+# 设置页应用更新分组、当前版本与检查更新入口可见，绝不点按入口、
+# 不进更新页、不触真实更新渠道。mock 清单新版/篡改签名/下载失败
+# 用例登记在 e2e/qc/mock-fixtures.json；下载校验通过不等于系统
+# 安装完成，安装步明标真机步骤，不在此假报。前置：QC-01 已入库。
+appId: com.wenwen.wardrobe
+---
+- stopApp
+- launchApp
+- tapOn: "设置"
+- scrollUntilVisible:
+    element:
+      text: "应用更新"
+- assertVisible: "当前版本"
+- assertVisible: "检查更新"

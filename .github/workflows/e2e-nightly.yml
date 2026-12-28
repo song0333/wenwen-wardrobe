@@ -72,7 +72,10 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             adb install app/build/outputs/apk/debug/app-debug.apk
+            python3 e2e/qc/make_qc_package.py wenwen-qc54.wenwen-muse
+            adb push wenwen-qc54.wenwen-muse /sdcard/Download/wenwen-qc54.wenwen-muse
             bash e2e/run-smoke.sh
+            bash e2e/qc/run-qc.sh
       - name: Summarize E2E results
         if: always()
         env:

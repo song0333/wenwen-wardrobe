@@ -1,0 +1,20 @@
+# QC-03 试穿（Issue #665，接 R-03）：mock 硬隔离——未注入假队列时
+# 绝不回退真实网络/真实令牌/真实照片，状态区诚实明说未配置并给
+# 配置与手动转发入口，不假装生成中。mock 成功/失败/重启/重复完成/
+# 无图/过期六用例登记在 e2e/qc/mock-fixtures.json，注入层落地后
+# 逐条转自动化；本条守卫的是隔离与失败出口。前置：QC-01 已入库。
+appId: com.wenwen.wardrobe
+---
+- stopApp
+- launchApp
+- tapOn: "搭配"
+- tapOn: "试穿这套"
+- assertVisible: "虚拟试穿"
+- assertVisible: "还没有人物照"
+- assertVisible: "还没配置好，配好就能生成试穿图"
+- assertVisible: "去配置"
+- assertVisible: "手动发给 Marley"
+- assertNotVisible: "生成中.*"
+- back
+# QC-02 已心动本套，按钮为已心动态，正则兼容两态
+- assertVisible: ".*心动"

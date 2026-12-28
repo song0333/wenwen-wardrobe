@@ -1,0 +1,24 @@
+# QC-02 搭配（Issue #665，接 R-05）：48 件规模下搭配页四槽齐全、
+# 心动可切换、今日洗牌出整套；连点不穿透由 #657 导航盾单测与
+# 本旅程的页面落点断言共同守卫。前置：QC-01 已入库 48 件。
+appId: com.wenwen.wardrobe
+---
+- stopApp
+- launchApp
+- tapOn: "搭配"
+- assertVisible: "心动"
+- assertVisible: "试穿这套"
+- assertVisible: "上衣，QC上装.*"
+- assertVisible: "下装，QC下装.*"
+- assertVisible: "外套，QC外套.*"
+- assertVisible: "鞋，QC鞋.*"
+- tapOn:
+    text: "心动本套搭配"
+    optional: true
+- waitForAnimationToEnd
+- assertVisible: "取消心动"
+- tapOn: "今日"
+- assertVisible: "今日穿搭"
+- assertVisible: "试穿这套"
+- tapOn: "搭配"
+- assertVisible: "取消心动"
