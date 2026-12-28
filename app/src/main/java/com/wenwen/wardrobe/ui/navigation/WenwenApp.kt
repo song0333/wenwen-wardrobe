@@ -2367,6 +2367,10 @@ fun WenwenApp(
     // 裸 navigate 会看到初始空队列或上一轮旧队列；录入页主按钮
     // 「先核对待确认 N 件」、衣橱待确认入口都经此路。演示模式
     // pendingState 由演示流程预置，不刷新以免清掉演示队列。
+    // 连点穿透防护标记（Issue #657）：预锁定成功直切搭配页前置位，
+    // 到达搭配页后由屏蔽 Effect 消费；普通返回不置位不屏蔽。
+    var pendingClickShield by remember { mutableStateOf(false) }
+
     // 预锁定统一执行（Issue #563 B3）：判定走 LockGate，controller
     // 仍是锁态唯一写入权威；成功清提示切搭配页并浮层明示，失败
     // 留在当前页明示。衣橱入口成功后 aroundSlot 只补空位。
@@ -2392,6 +2396,7 @@ fun WenwenApp(
                             matchController.aroundSlot(item.slot)
                         }
                         setMessage(null)
+                        pendingClickShield = true
                         navigator.navigate(WenwenRoute.Match)
                         topNoticeController.show(result.notice)
                     }
@@ -4360,6 +4365,20 @@ fun WenwenApp(
         }
     }
     val contentAlpha = WenwenTransitions.contentAlpha(enterAlpha.value, backProgress, reduceMotion)
+    // 连点穿透防护（Issue #657）：直切后新页同帧可点，第二次连点
+    // 会落在新页同位置按钮（详情「用它搭一套」连点穿透搭配页
+    // 「试穿」）。只对预锁定入口直切搭配页短暂屏蔽指针输入，
+    // 窗口内点按吞掉不排队，其余切换不屏蔽。连续切换时旧窗口
+    // 随 Effect 取消、新窗口重新计时。
+    var clickShieldActive by remember { mutableStateOf(false) }
+    LaunchedEffect(frame.stateKey) {
+        if (ClickThroughGuard.shouldShield(pendingClickShield, frame.entry.route)) {
+            pendingClickShield = false
+            clickShieldActive = true
+            delay(ClickThroughGuard.WINDOW_MILLIS)
+            clickShieldActive = false
+        }
+    }
     // 预测返回提交标记在组合期读出供 transitionSpec 捕获
     // （Issue #390）：提交帧与标记同轮到达，规格判定为降级直切，
     // 不在手势缩放后再飞一次。
@@ -4390,12 +4409,21 @@ fun WenwenApp(
         }.then(
             // 共享转场 280ms 内拦截触摸（Issue #390）：防快速连点
             // 把目标帧改成第三页，共享键与源图不确定；系统返回
-            // 不受影响，动画结束自动放行。
-            if (pageTransition.isRunning) {
+            // 不受影响，动画结束自动放行。连点穿透防护窗口
+            // （Issue #657）共用同一拦截点：直切后短暂吞掉指针
+            // 事件，防第二次连点落在新页同位置按钮。
+            if (pageTransition.isRunning || clickShieldActive) {
                 Modifier.pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
+                            // 三个 pass 全消费：只消费 Initial 挡不住
+                            // clickable 的 tap 检测（Issue #657 实测），
+                            // Main/Final 一并消费才真正吞掉点按。
                             awaitPointerEvent(PointerEventPass.Initial)
+                                .changes.forEach { it.consume() }
+                            awaitPointerEvent(PointerEventPass.Main)
+                                .changes.forEach { it.consume() }
+                            awaitPointerEvent(PointerEventPass.Final)
                                 .changes.forEach { it.consume() }
                         }
                     }
