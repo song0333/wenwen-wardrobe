@@ -48,6 +48,7 @@
 - ../.github/ISSUE_TEMPLATE/：问题模板
 - labels.md：标签清单
 - SPEC-CHANGELOG.md：规范变更记录，每次修改登记
+- regression-from-real-use.md：她踩坑回归清单，真实失败编号、自动化守卫与真机缺口（Issue #662）
 - SELF-CHECK-CHECKLIST.md：终审前自查清单与两段终审
 - CHANGELOG.md：版本更新记录，说人话
 - SECRETS-CHECK.md：入仓前密钥扫描结果

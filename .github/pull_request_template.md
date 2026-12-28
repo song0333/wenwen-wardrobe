@@ -56,6 +56,13 @@ Project：[文文衣橱计划](https://github.com/users/song0333/projects/1)
 
 <!-- pr-evidence:end -->
 
+## 回归守卫
+
+<!-- 修 Bug 必填：写 docs/regression-from-real-use.md 清单编号（新坑先登记新编号）加新增或复用的用例路径；确实无法自动化的，写明原因和真机验收归属（如归 #467）。纯文档、纯文案写「不涉及行为回归」豁免。合规审计第一阶段只提醒不拦，缺段会报 WARN（Issue #662）。 -->
+
+- 清单编号：R-<编号>（或：不涉及行为回归，原因：）
+- 守卫用例：<测试文件路径与用例名，或无法自动化原因加真机归属>
+
 ## 测试
 - [ ] Static analysis 通过
 - [ ] Unit tests 通过
