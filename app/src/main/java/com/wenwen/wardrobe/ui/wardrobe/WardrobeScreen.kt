@@ -256,8 +256,23 @@ fun WardrobeScreen(
     var sortName by rememberSaveable { mutableStateOf(WardrobeSort.RECENT.name) }
     val sort = WardrobeSort.entries.firstOrNull { it.name == sortName }
         ?: WardrobeSort.RECENT
+    // 搜索手势状态独立保存（Issue #656）：目标进度、手动展开、意图
+    // 照滚动锚点先例单独 rememberSaveable，持有者不进快照状态，
+    // snapshotFlow 采样写入不连带重组。重建时恢复值同时种子化
+    // ViewModel 与弹簧 Animatable，首帧目标即当前值不播收缩动画；
+    // 从未保存过才认 Preview/截图注入初值。
+    val searchGestureHolder: WardrobeSearchGestureHolder =
+        rememberSaveable(
+            saver = WardrobeSearchGestureSaver,
+        ) {
+            WardrobeSearchGestureHolder()
+        }
+    val restoredSearchGesture = remember { searchGestureHolder.gesture }
     val viewModel = remember {
-        WardrobeViewModel(initialSearchCollapsed, entries, initialSearchProgress)
+        WardrobeViewModel(
+            initialSearchCollapsed, entries, initialSearchProgress,
+            initialSearchGesture = restoredSearchGesture,
+        )
     }
     val controller = viewModel.controller
     // Room 发射换数据不重建控制器；保存态是唯一真源，控制器每轮按它派生，
@@ -288,9 +303,28 @@ fun WardrobeScreen(
     // 初速度在目标变更前登记、收集器消费一次。reduce-motion 直切。
     val collapseAnimatable = remember {
         Animatable(
-            initialSearchProgress?.coerceIn(0f, 1f)
+            restoredSearchGesture?.targetProgress?.coerceIn(0f, 1f)
+                ?: initialSearchProgress?.coerceIn(0f, 1f)
                 ?: if (initialSearchCollapsed) 1f else 0f,
         )
+    }
+    // 手势状态采样写回保存态（Issue #656）：只写普通持有者，
+    // 目标进度擦洗逐帧变化不触发重组；切 Tab、进详情、进程被杀
+    // 保存时 Saver 读到的就是最新手势。
+    LaunchedEffect(viewModel, searchGestureHolder) {
+        snapshotFlow {
+            Triple(
+                viewModel.searchTargetProgress,
+                viewModel.manualSearchExpanded,
+                viewModel.searchIntent,
+            )
+        }.collect { (target, manual, intent) ->
+            searchGestureHolder.gesture = WardrobeSearchGestureState(
+                targetProgress = target,
+                manualExpanded = manual,
+                intent = intent,
+            )
+        }
     }
     LaunchedEffect(collapseAnimatable) {
         snapshotFlow { collapseAnimatable.value }.collect { value ->
@@ -338,6 +372,10 @@ fun WardrobeScreen(
     // 用户滚动 session（Issue #544）：用户输入开启，滚动停止处理
     // 一次松手吸附后关闭；程序化回顶与锚点恢复不开 session。
     var userScrollSession by remember { mutableStateOf(false) }
+    // 锚点恢复是否已消费（Issue #656）：恢复落位前网格位置不是
+    // 真相（新鲜网格恒在顶部），位置校正不得拿顶部假象清掉恢复的
+    // 手动展开与意图，落位后补跑一次校正。声明提前供位置校正读。
+    var restoreConsumed by remember { mutableStateOf(false) }
     // 底栏自动隐藏接线（Issue #627）：代次由脚手架领取，旧帧
     // 回调被控制器代次守卫拦截。整页顶部为网格回顶且搜索
     // 头部展开落稳；回顶动作联合展开搜索与网格回顶，不提前
@@ -418,8 +456,14 @@ fun WardrobeScreen(
     }
     // 离开内容态（加载/空/错误）取消待聚焦并复位收起，
     // 不留残留请求回内容态抢焦点，圆钮也不在无搜索态出现。
+    // 本组合还没见过内容时不复位（Issue #656）：进程重建首帧
+    // 加载态不是离开内容，恢复的收起/手动展开要留到内容到达；
+    // 见过内容后再离开才复位，与原口径一致。
+    var hasSeenContent by remember { mutableStateOf(false) }
     LaunchedEffect(uiState is WardrobeUiState.Content) {
-        if (uiState !is WardrobeUiState.Content) {
+        if (uiState is WardrobeUiState.Content) {
+            hasSeenContent = true
+        } else if (hasSeenContent) {
             viewModel.onLeaveContent()
         }
     }
@@ -529,10 +573,16 @@ fun WardrobeScreen(
                 return@collect
             }
             val atTop = index == 0 && offset == 0
-            viewModel.onSearchPosition(
-                atTop = atTop,
-                deep = index > 0 || offset > searchHeaderPx,
-            )
+            // 锚点恢复落位前不做位置校正（Issue #656）：新鲜网格
+            // 恒在顶部，拿它校正会清掉恢复的手动展开与意图，随后
+            // 锚点跳深处再打回收起播动画。落位后恢复 effect 补跑
+            // 一次校正；用户已亲手滚动的松手吸附不受此门控。
+            if (restoreConsumed) {
+                viewModel.onSearchPosition(
+                    atTop = atTop,
+                    deep = index > 0 || offset > searchHeaderPx,
+                )
+            }
             if (!scrolling && userScrollSession) {
                 userScrollSession = false
                 // 慢放无甩动时停稳兜底清零（Issue #627）。
@@ -628,8 +678,8 @@ fun WardrobeScreen(
     }
     // 首次真实内容到达才恢复滚动：加载期不消费锚点，临时空列表不覆盖它。
     // 进详情返回或切 Tab 回来时组合重建，恢复重新执行一次；同一组合内
-    // 数据发射不重复恢复，不和用户滚动打架。
-    var restoreConsumed by remember { mutableStateOf(false) }
+    // 数据发射不重复恢复，不和用户滚动打架。restoreConsumed 声明在
+    // 位置校正 effect 之前（Issue #656）。
     val isContent = uiState is WardrobeUiState.Content
     // 筛选后空结果不消费锚点：结果集为空时先保留待恢复位置，
     // 数据到达或结果非空后再恢复一次，采样也不覆盖它。
@@ -647,6 +697,20 @@ fun WardrobeScreen(
             }
             // 滚动落位后才开采样，采样不把恢复前的旧位置写回锚点。
             restoreConsumed = true
+            // 落位后补跑一次位置校正（Issue #656）：恢复的手势
+            // 状态按真实落位判定，深处手动展开不被打回收起，
+            // 深处收起目标已是 1 不播动画，顶部待展开在此兑现。
+            if (latestSearchEnabled && !latestSearchFocused &&
+                !latestPendingFocus
+            ) {
+                viewModel.onSearchPosition(
+                    atTop = gridState.firstVisibleItemIndex == 0 &&
+                        gridState.firstVisibleItemScrollOffset == 0,
+                    deep = gridState.firstVisibleItemIndex > 0 ||
+                        gridState.firstVisibleItemScrollOffset >
+                        searchHeaderPx,
+                )
+            }
         }
     }
     // 恢复完成后才采样滚动位置。锚点状态没有组合读者，逐帧写入不触发
