@@ -261,11 +261,12 @@ fun WardrobeScreen(
     // snapshotFlow 采样写入不连带重组。重建时恢复值同时种子化
     // ViewModel 与弹簧 Animatable，首帧目标即当前值不播收缩动画；
     // 从未保存过才认 Preview/截图注入初值。
-    val searchGestureHolder = rememberSaveable(
-        stateSaver = WardrobeSearchGestureSaver,
-    ) {
-        WardrobeSearchGestureHolder()
-    }
+    val searchGestureHolder: WardrobeSearchGestureHolder =
+        rememberSaveable(
+            stateSaver = WardrobeSearchGestureSaver,
+        ) {
+            WardrobeSearchGestureHolder()
+        }
     val restoredSearchGesture = remember { searchGestureHolder.gesture }
     val viewModel = remember {
         WardrobeViewModel(
