@@ -95,7 +95,38 @@ data class TryOnStatusZoneModel(
     /** 已等待起点（受理时刻）；为空不显示时长。 */
     val waitingStartMillis: Long? = null,
     val activeDot: Boolean = false,
+    /**
+     * 生成中蒙版状态词（Issue #654）：非空即忙碌蒙版态，状态只在
+     * 蒙版中央说一遍，底部只留取消；本地待发送不算生成中，为空。
+     */
+    val busyMaskLabel: String? = null,
 )
+
+/** 蒙版真实计时分:秒（Issue #654）：时钟回拨钳零，不编百分比。 */
+fun tryOnElapsedClockLabel(startMillis: Long, nowMillis: Long): String {
+    val totalSeconds = ((nowMillis - startMillis) / 1_000L).coerceAtLeast(0L)
+    val seconds = totalSeconds % 60L
+    val minutes = (totalSeconds / 60L) % 60L
+    val hours = totalSeconds / 3_600L
+    val ss = seconds.toString().padStart(2, '0')
+    return if (hours > 0L) {
+        "$hours:${minutes.toString().padStart(2, '0')}:$ss"
+    } else {
+        "$minutes:$ss"
+    }
+}
+
+/** 单品条部位标注（Issue #654）：部位加名字两行，缺品类只写单品。 */
+fun tryOnCategoryLabel(category: Category?): String = when (category) {
+    Category.OUTERWEAR -> "外套"
+    Category.TOP -> "上衣"
+    Category.BOTTOM -> "下装"
+    Category.DRESS -> "连衣裙"
+    Category.SHOES -> "鞋"
+    Category.BAG -> "包"
+    Category.ACCESSORY -> "配饰"
+    Category.OTHER, null -> "单品"
+}
 
 fun tryOnStatusZoneModel(
     state: TryOnPageState?,
@@ -110,11 +141,13 @@ fun tryOnStatusZoneModel(
             primary = TryOnPrimaryAction("发送中…", "照片正在发出去", false),
             showCancel = true,
             activeDot = true,
+            busyMaskLabel = "发送中",
         )
         TryOnOptimisticState.CANCELLING -> return TryOnStatusZoneModel(
             statusText = "正在取消…",
             primary = TryOnPrimaryAction("取消中…", "正在取消这次生成", false),
             activeDot = true,
+            busyMaskLabel = "正在取消",
         )
         null -> Unit
     }
@@ -122,10 +155,11 @@ fun tryOnStatusZoneModel(
         return TryOnStatusZoneModel(
             statusText = if (legacySlowHint) "还在生成，稍等一下…" else "生成中",
             primary = TryOnPrimaryAction(
-                "生成中…", "好了会显示上身图", false,
+                "生成中…", "生成完成后显示上身效果图", false,
             ),
             showCancel = true,
             activeDot = true,
+            busyMaskLabel = "生成中",
         )
     }
     if (legacyFailedMessage != null) {
@@ -144,7 +178,7 @@ fun tryOnStatusZoneModel(
         null, TryOnPagePhase.READY -> TryOnStatusZoneModel(
             statusText = "可以生成这套的上身效果",
             primary = TryOnPrimaryAction(
-                "开始试穿", "好了会显示上身图", true,
+                "开始试穿", "生成上身效果图", true,
             ),
         )
         TryOnPagePhase.NOT_CONFIGURED -> TryOnStatusZoneModel(
@@ -186,23 +220,25 @@ fun tryOnStatusZoneModel(
             TryOnStatusZoneModel(
                 statusText = "已发送，排队中",
                 primary = TryOnPrimaryAction(
-                    "排队中…", "好了会显示上身图", false,
+                    "排队中…", "生成完成后显示上身效果图", false,
                 ),
                 showCancel = true,
                 showRefresh = true,
                 waitingStartMillis = waitingStart,
                 activeDot = true,
+                busyMaskLabel = "排队中",
             )
         }
         TryOnPagePhase.GENERATING -> TryOnStatusZoneModel(
             statusText = "生成中",
             primary = TryOnPrimaryAction(
-                "生成中…", "好了会显示上身图", false,
+                "生成中…", "生成完成后显示上身效果图", false,
             ),
             showCancel = true,
             showRefresh = true,
             waitingStartMillis = waitingStart,
             activeDot = true,
+            busyMaskLabel = "生成中",
         )
         TryOnPagePhase.FAILED -> TryOnStatusZoneModel(
             statusText = state.statusLabel,
@@ -217,10 +253,12 @@ fun tryOnStatusZoneModel(
             TryOnStatusZoneModel(
                 statusText = "试穿图好了，正在取回来",
                 primary = TryOnPrimaryAction(
-                    "取回中…", "马上就能看上身图", false,
+                    "取回中…", "取回后显示上身效果图", false,
                 ),
                 showRefresh = true,
                 activeDot = true,
+                waitingStartMillis = waitingStart,
+                busyMaskLabel = "取回中",
             )
         } else {
             TryOnStatusZoneModel(

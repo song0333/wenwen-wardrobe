@@ -14,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,7 +56,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -63,9 +69,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -95,6 +101,7 @@ import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.theme.LocalWenwenDarkTheme
 import com.wenwen.wardrobe.ui.theme.scaledContent
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
@@ -897,6 +904,9 @@ fun TryOnScreen(
     var fullscreenSource by remember {
         mutableStateOf<TryOnFullscreenSource?>(null)
     }
+    // 生成中蒙版态（Issue #654）：内容层上报，顶栏菜单同步隐藏，
+    // 忙碌时除返回与取消外无可点入口。
+    var contentBusy by remember { mutableStateOf(false) }
     Box(modifier = modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
@@ -914,6 +924,7 @@ fun TryOnScreen(
     ) {
         TryOnHeader(
             onBack = onBack,
+            showMenu = !contentBusy,
             // 手动发送收进菜单（Issue #438），失败与未配置时
             // 状态区另给次动作兜底，不藏到找不到。
             onShareManualQueue = if (manualQueue != null) {
@@ -1005,6 +1016,7 @@ fun TryOnScreen(
                         queue.resultFile(it)
                     }
                 },
+                onBusyChanged = { contentBusy = it },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -1021,6 +1033,7 @@ fun TryOnScreen(
 @Composable
 private fun TryOnHeader(
     onBack: () -> Unit,
+    showMenu: Boolean = true,
     onShareManualQueue: (() -> Unit)? = null,
     onImportManualQueue: (() -> Unit)? = null,
 ) {
@@ -1032,7 +1045,7 @@ private fun TryOnHeader(
         onBack = onBack,
         parentMargin = WenwenTokens.TryOn.headerSideMargin,
     ) {
-        if (onShareManualQueue != null || onImportManualQueue != null) {
+        if (showMenu && (onShareManualQueue != null || onImportManualQueue != null)) {
             Box {
                 HeaderIconButton(
                     iconRes = R.drawable.ic_more,
@@ -1098,7 +1111,8 @@ private fun TryOnContent(
     state: TryOnUiState.Content,
     isDemo: Boolean,
     onGenerateTryOn: suspend (TryOnGenerationRequest) -> TryOnGenerationResult,
-    onFinalize: (TodayOutfit) -> Unit,
+    // Issue #654：本页去掉就穿这套，参数保留兼容宿主接线。
+    @Suppress("UNUSED_PARAMETER") onFinalize: (TodayOutfit) -> Unit,
     onOpenItem: (String) -> Unit,
     onOutfitChanged: (TodayOutfit) -> Unit = {},
     queueNotice: String? = null,
@@ -1112,6 +1126,8 @@ private fun TryOnContent(
     importedResult: Pair<TryOnRequest, File>? = null,
     photoFileFor: (String) -> File? = { null },
     tryOnPhotoFileFor: (String) -> File? = photoFileFor,
+    // Issue #654：本页去掉收藏搭配，参数保留兼容宿主接线。
+    @Suppress("UNUSED_PARAMETER")
     onToggleFavorite: suspend (TodayOutfit, Boolean) -> String? = { _, _ -> null },
     generationAvailable: Boolean = false,
     onShareManualQueue: (() -> Unit)? = null,
@@ -1119,6 +1135,7 @@ private fun TryOnContent(
     hasPersonPhoto: Boolean = false,
     onPersonPhotoClick: (() -> Unit)? = null,
     onOpenFullscreen: (TryOnFullscreenSource) -> Unit = {},
+    onBusyChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
@@ -1134,8 +1151,6 @@ private fun TryOnContent(
     var version by remember(state) { mutableIntStateOf(0) }
     var swapping by remember(state) { mutableStateOf(false) }
     var generationJob by remember(state) { mutableStateOf<Job?>(null) }
-    var toggleBusy by remember(state) { mutableStateOf(false) }
-    var toggleError by remember(state) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     @Suppress("UNUSED_EXPRESSION")
     version
@@ -1166,6 +1181,16 @@ private fun TryOnContent(
             ?.showSlowHint == true,
         legacyFailedMessage = legacyFailed?.message,
     )
+
+    // 生成中蒙版态（Issue #654）：忙碌判定只认状态映射表，
+    // 计时起点认受理时刻，旧通道与乐观态从进入忙碌起算。
+    val busyMaskLabel = statusModel.busyMaskLabel
+    val busy = busyMaskLabel != null
+    val busyFallbackStart = remember(busyMaskLabel, outfit.id) {
+        System.currentTimeMillis()
+    }
+    val busyStartMillis = statusModel.waitingStartMillis ?: busyFallbackStart
+    SideEffect { onBusyChanged(busy) }
 
     // 图片解码统一在内容层判定（Issue #525 终审）：来源存在但
     // bitmap 未就绪是加载中，不进确认区、不清红点、不重复人物照行。
@@ -1284,6 +1309,9 @@ private fun TryOnContent(
             personBitmap = personBitmap,
             resultSourceExists = resultSourceExists,
             onOpenFullscreen = onOpenFullscreen,
+            busyMaskLabel = busyMaskLabel,
+            busyStartMillis = busyStartMillis,
+            elapsedTickEnabled = elapsedTickEnabled,
             modifier = Modifier.weight(1f),
         )
         Spacer(modifier = Modifier.height(WenwenTokens.Spacing.compactGap))
@@ -1291,113 +1319,50 @@ private fun TryOnContent(
             items = outfit.items,
             useDemoPhoto = useDemoPhoto,
             photoFileFor = photoFileFor,
+            busy = busy,
             onItemClick = { item -> onOpenItem(item.id) },
         )
-        // 人物照行只在已有结果图时保留（重新生成前换照入口）；
-        // 确认区大图本身就是预览/更换入口，不重复一行（Issue #525）。
-        if (onPersonPhotoClick != null && resultImageVisible) {
+        // 人物照行只在已有结果图且非生成中时保留（重新生成前换照
+        // 入口）；生成中蒙版锁定全部图片，行同步退场（Issue #654）。
+        if (onPersonPhotoClick != null && resultImageVisible && !busy) {
             PersonPhotoRow(
                 file = personPhotoFile,
                 hasPhoto = hasPersonPhoto,
                 onClick = onPersonPhotoClick,
             )
         }
-        // 次级行：就穿这套、换一套、收藏压缩一行，触摸目标 44dp。
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SecondaryEntry(
-                iconRes = R.drawable.ic_check,
-                label = if (controller.confirmed) "已确认" else "就穿这套",
-                description = if (controller.confirmed) {
-                    "已确认，今天就穿这套"
+        Spacer(modifier = Modifier.height(WenwenTokens.Spacing.compactGap))
+        // 只留换一套全宽次级按钮（Issue #654）：就穿这套与收藏
+        // 搭配移出本页；生成中置灰禁用，取消是唯一可点动作。
+        SwapOutfitButton(
+            enabled = controller.canSwap && !swapping && !busy &&
+                !controller.isGenerating && controller.outfitCount > 1,
+            onClick = {
+                if (controller.currentIndexIsLast()) {
+                    controller.swap()
+                    version++
                 } else {
-                    "就穿这套"
-                },
-                enabled = !controller.confirmed && !swapping && !controller.isGenerating,
-                selected = controller.confirmed,
-                onClick = { onFinalize(controller.current) },
-                modifier = Modifier.weight(1f),
-            )
-            SecondaryEntry(
-                iconRes = R.drawable.ic_replace,
-                label = "换一套",
-                description = "换一套搭配",
-                enabled = controller.canSwap && !swapping &&
-                    !controller.isGenerating && controller.outfitCount > 1,
-                onClick = {
-                    if (controller.currentIndexIsLast()) {
+                    swapping = true
+                    scope.launch {
+                        delay(WenwenTokens.Motion.durationSwap.toLong())
                         controller.swap()
+                        swapping = false
                         version++
-                    } else {
-                        swapping = true
-                        scope.launch {
-                            delay(WenwenTokens.Motion.durationSwap.toLong())
-                            controller.swap()
-                            swapping = false
-                            version++
-                        }
                     }
-                },
-                modifier = Modifier.weight(1f),
-            )
-            SecondaryEntry(
-                iconRes = if (controller.favorited) {
-                    R.drawable.ic_bookmark_filled
-                } else {
-                    R.drawable.ic_bookmark
-                },
-                label = if (controller.favorited) "已收藏" else "收藏搭配",
-                description = if (controller.favorited) {
-                    "已收藏，点按取消收藏"
-                } else {
-                    "收藏这套搭配"
-                },
-                enabled = !toggleBusy,
-                selected = controller.favorited,
-                onClick = {
-                    // 收藏落库成功才翻状态（Issue #233），重启保留。
-                    if (!toggleBusy) {
-                        toggleBusy = true
-                        val target = !controller.favorited
-                        val current = controller.current
-                        scope.launch {
-                            val error = try {
-                                onToggleFavorite(current, target)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                "没存上，当前这套还在，可以再试一次。"
-                            }
-                            if (error == null) {
-                                if (controller.current.id == current.id) {
-                                    controller.setFavorited(target)
-                                }
-                                toggleError = null
-                            } else {
-                                toggleError = error
-                            }
-                            toggleBusy = false
-                            version++
-                        }
-                    }
-                },
-                modifier = Modifier.weight(1f),
-            )
-        }
+                }
+            },
+        )
+        Spacer(modifier = Modifier.height(WenwenTokens.Spacing.compactGap))
         val notice = when {
-            controller.confirmed && controller.isGenerating ->
-                "已定版，正在生成上身效果…"
-            controller.confirmed -> "已记录今天穿这套，明天再给你搭新的。"
-            controller.swapExhausted -> "就这几套了，选一套喜欢的吧。"
+            busy -> null
+            controller.swapExhausted -> "已是最后一套搭配。"
             else -> null
         }
         // 单一动态状态区（Issue #438）：状态、主动作、次动作与
         // 临时提示一处承接，不再有三步细线、底部日志与结果行。
         TryOnStatusZone(
             model = statusModel,
-            transientNotice = queueNotice ?: toggleError ?: notice,
+            transientNotice = queueNotice ?: notice,
             onPrimary = {
                 when {
                     legacyFailed != null && generationAvailable ->
@@ -1448,9 +1413,13 @@ private fun TryOnDisplay(
     personBitmap: ImageBitmap? = null,
     resultSourceExists: Boolean = false,
     onOpenFullscreen: (TryOnFullscreenSource) -> Unit = {},
+    busyMaskLabel: String? = null,
+    busyStartMillis: Long = 0L,
+    elapsedTickEnabled: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
+    val busy = busyMaskLabel != null
     // 上身图只认导入结果或已保存试穿照片（Issue #233），没有就不冒充；
     // 来源存在但 bitmap 未就绪是加载中，不误进确认区（Issue #525 终审）。
     val showImage = useDemoPhoto || importedBitmap != null || tryOnBitmap != null
@@ -1492,15 +1461,45 @@ private fun TryOnDisplay(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(WenwenTokens.Radius.cardLarge)
-                    // 保比例完整显示不裁头脚（Issue #439），
-                    // 留白区用 surface 衬底，照片不变暗。
+                    // 保比例完整显示不裁头脚（Issue #439/#654），
+                    // 两侧同图模糊延展垫底，照片不变暗。
                     .background(colors.surface)
-                    .clickable { onOpenFullscreen(fullscreenSource) }
+                    .clickable(enabled = !busy) {
+                        onOpenFullscreen(fullscreenSource)
+                    }
                     .semantics {
                         role = Role.Button
                         contentDescription = "试穿结果图，点按全屏查看"
                     },
             ) {
+                // 模糊延展垫底（Issue #654）：同图 Crop 填满加
+                // 模糊，前景 Fit 全身完整，两侧不再留白边。
+                when {
+                    useDemoPhoto -> Image(
+                        painter = painterResource(R.drawable.demo_tryon_hero),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                            .graphicsLayer { scaleX = 1.15f; scaleY = 1.15f }
+                            .blur(WenwenTokens.TryOn.maskBlurRadius),
+                    )
+                    importedBitmap != null -> Image(
+                        bitmap = importedBitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                            .graphicsLayer { scaleX = 1.15f; scaleY = 1.15f }
+                            .blur(WenwenTokens.TryOn.maskBlurRadius),
+                    )
+                    tryOnBitmap != null -> Image(
+                        bitmap = tryOnBitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                            .graphicsLayer { scaleX = 1.15f; scaleY = 1.15f }
+                            .blur(WenwenTokens.TryOn.maskBlurRadius),
+                    )
+                }
                 when {
                     useDemoPhoto -> Image(
                         painter = painterResource(R.drawable.demo_tryon_hero),
@@ -1522,8 +1521,8 @@ private fun TryOnDisplay(
                     )
                 }
                 // 右上角全屏入口（Issue #439）：触摸目标 44dp，
-                // 视觉圆钮 32dp，深色半透明底托白图标。
-                Box(
+                // 视觉圆钮 32dp；生成中蒙版锁定，入口退场。
+                if (!busy) Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .size(WenwenTokens.Spacing.minTouchTarget)
@@ -1593,7 +1592,7 @@ private fun TryOnDisplay(
                     .clip(WenwenTokens.Radius.cardLarge)
                     .background(colors.surface)
                     .then(
-                        if (onPersonPhotoClick != null) {
+                        if (onPersonPhotoClick != null && !busy) {
                             Modifier.clickable { onPersonPhotoClick() }
                         } else {
                             Modifier
@@ -1615,10 +1614,18 @@ private fun TryOnDisplay(
                     Image(
                         bitmap = personBitmap,
                         contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                            .graphicsLayer { scaleX = 1.15f; scaleY = 1.15f }
+                            .blur(WenwenTokens.TryOn.maskBlurRadius),
+                    )
+                    Image(
+                        bitmap = personBitmap,
+                        contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    Box(
+                    if (!busy) Box(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(WenwenTokens.Spacing.looseGap)
@@ -1666,6 +1673,143 @@ private fun TryOnDisplay(
                 }
             }
         }
+        if (busyMaskLabel != null) {
+            TryOnGeneratingMask(
+                label = busyMaskLabel,
+                startMillis = busyStartMillis,
+                tickEnabled = elapsedTickEnabled,
+            )
+        }
+    }
+}
+
+/**
+ * 生成中粉紫渐变蒙版（Issue #654）：覆盖大图并拦截全部点击，
+ * 中央白图片星光图标、状态词与真实计时只说一遍；不编百分比、
+ * 不显示模型名。单品条同款蒙版浓度约一半，见 TryOnItemStrip。
+ */
+@Composable
+private fun TryOnGeneratingMask(
+    label: String,
+    startMillis: Long,
+    tickEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var nowMillis by remember(startMillis) {
+        mutableStateOf(System.currentTimeMillis())
+    }
+    LaunchedEffect(startMillis, tickEnabled) {
+        if (!tickEnabled) return@LaunchedEffect
+        while (true) {
+            delay(1_000L)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+    val elapsed = tryOnElapsedClockLabel(startMillis, nowMillis)
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .clip(WenwenTokens.Radius.cardLarge)
+            .background(tryOnMaskBrush(alphaScale = 1f))
+            .pointerInput(Unit) {
+                detectTapGestures { }
+            }
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = "$label，已等待 $elapsed，图片不可更换"
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(modifier = Modifier.size(WenwenTokens.TryOn.maskIconSize)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_album),
+                    contentDescription = null,
+                    tint = WenwenTokens.TryOnMask.onMask,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Icon(
+                    painter = painterResource(R.drawable.ic_ai_sparkle),
+                    contentDescription = null,
+                    tint = WenwenTokens.TryOnMask.onMask,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(
+                            x = WenwenTokens.Spacing.compactGap,
+                            y = -WenwenTokens.Spacing.compactGap,
+                        )
+                        .size(WenwenTokens.TryOn.maskSparkleSize),
+                )
+            }
+            Spacer(modifier = Modifier.height(WenwenTokens.Spacing.looseGap))
+            Text(
+                label,
+                style = WenwenTokens.Typography.titleLarge
+                    .scaledContent(LocalContentFontScale.current),
+                color = WenwenTokens.TryOnMask.onMask,
+                maxLines = 1,
+            )
+            Text(
+                elapsed,
+                style = WenwenTokens.Typography.body
+                    .scaledContent(LocalContentFontScale.current),
+                color = WenwenTokens.TryOnMask.onMask,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** 粉紫渐变画刷（Issue #654）：亮暗色板取页面专属令牌。 */
+@Composable
+private fun tryOnMaskBrush(alphaScale: Float): Brush {
+    val stops = if (LocalWenwenDarkTheme.current) {
+        WenwenTokens.TryOnMask.darkStops
+    } else {
+        WenwenTokens.TryOnMask.lightStops
+    }
+    val alpha = WenwenTokens.TryOnMask.displayAlpha * alphaScale
+    return Brush.linearGradient(
+        colors = stops.map { it.copy(alpha = alpha) },
+        start = Offset.Zero,
+        end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
+    )
+}
+
+/** 换一套全宽次级按钮（Issue #654）：生成中置灰禁用。 */
+@Composable
+private fun SwapOutfitButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalWenwenColors.current
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(WenwenTokens.TryOn.swapButtonHeight)
+            .clip(WenwenTokens.Radius.capsule)
+            .background(if (enabled) colors.surface else colors.surfaceMuted)
+            .border(
+                width = 1.dp,
+                color = colors.outlineStrong,
+                shape = WenwenTokens.Radius.capsule,
+            )
+            .clickable(enabled = enabled) { onClick() }
+            .semantics {
+                role = Role.Button
+                contentDescription = "换一套搭配"
+                if (!enabled) disabled()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "换一套",
+            style = WenwenTokens.Typography.body
+                .scaledContent(LocalContentFontScale.current),
+            color = if (enabled) colors.textPrimary else colors.textSecondary,
+            maxLines = 1,
+        )
     }
 }
 
@@ -1678,6 +1822,7 @@ private fun TryOnItemStrip(
     items: List<TodayItem>,
     useDemoPhoto: Boolean,
     photoFileFor: (String) -> File? = { null },
+    busy: Boolean = false,
     onItemClick: (TodayItem) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -1688,11 +1833,13 @@ private fun TryOnItemStrip(
     fun demoIndex(item: TodayItem): Int =
         items.indexOfFirst { it.id == item.id && it.id.isNotBlank() }
             .takeIf { it >= 0 } ?: items.indexOf(item)
+    Box(modifier = modifier.fillMaxWidth()) {
     LazyRow(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .height(WenwenTokens.TryOn.itemStripHeight),
         horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
+        userScrollEnabled = !busy,
     ) {
         items(
             keyedSorted,
@@ -1704,12 +1851,33 @@ private fun TryOnItemStrip(
                 index = demoIndex(item),
                 useDemoPhoto = useDemoPhoto,
                 photoFileFor = photoFileFor,
+                enabled = !busy,
                 onClick = { onItemClick(item) },
                 modifier = Modifier
                     .width(WenwenTokens.TryOn.itemStripCellWidth)
                     .fillMaxHeight(),
             )
         }
+    }
+    // 生成中单品条同款蒙版约一半浓度（Issue #654），拦截点击
+    // 与横滑，单品不可点不可换；状态词只在大图蒙版说一遍。
+    if (busy) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(WenwenTokens.TryOn.itemStripHeight)
+                .clip(WenwenTokens.Radius.cardSmall)
+                .background(
+                    tryOnMaskBrush(
+                        alphaScale = WenwenTokens.TryOnMask.itemAlphaScale,
+                    ),
+                )
+                .pointerInput(Unit) { detectTapGestures { } }
+                .semantics {
+                    contentDescription = "生成中，单品不可更换"
+                },
+        )
+    }
     }
 }
 
@@ -1720,16 +1888,19 @@ private fun TryOnItemCell(
     index: Int,
     useDemoPhoto: Boolean,
     photoFileFor: (String) -> File? = { null },
+    enabled: Boolean = true,
     onClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
     Column(
         modifier = modifier
-            .clickable { onClick() }
+            .clickable(enabled = enabled) { onClick() }
             .semantics {
                 role = Role.Button
-                contentDescription = item.name
+                contentDescription =
+                    "${tryOnCategoryLabel(item.category)} ${item.name}"
+                if (!enabled) disabled()
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
@@ -1767,6 +1938,17 @@ private fun TryOnItemCell(
                 }
             }
         }
+        // 部位加名字两行标注（Issue #654），长名省略号。
+        Text(
+            tryOnCategoryLabel(item.category),
+            style = WenwenTokens.Typography.bodyStrong
+                .scaledContent(LocalContentFontScale.current),
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().height(WenwenTokens.TryOn.tryOnItemCellHeight),
+        )
         Text(
             item.name,
             style = WenwenTokens.Typography.labelLine
@@ -1776,47 +1958,6 @@ private fun TryOnItemCell(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().height(WenwenTokens.TryOn.tryOnItemCellHeight),
-        )
-    }
-}
-
-@Composable
-private fun SecondaryEntry(
-    @DrawableRes iconRes: Int,
-    label: String,
-    description: String,
-    enabled: Boolean = true,
-    selected: Boolean = false,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalWenwenColors.current
-    Row(
-        modifier = modifier
-            .height(WenwenTokens.Spacing.minTouchTarget)
-            .clip(WenwenTokens.Radius.capsule)
-            .clickable(enabled = enabled) { onClick() }
-            .semantics {
-                role = Role.Button
-                contentDescription = description
-                if (selected) this.selected = true
-            },
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = if (enabled || selected) colors.textPrimary else colors.textSecondary,
-            modifier = Modifier.size(WenwenTokens.TryOn.secondaryEntrySize),
-        )
-        Text(
-            " $label",
-            style = WenwenTokens.Typography.labelLine
-                .scaledContent(LocalContentFontScale.current),
-            color = if (enabled || selected) colors.textPrimary else colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
