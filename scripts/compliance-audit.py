@@ -161,7 +161,8 @@ def audit_regression(body, changed, known_ids=None):
             rest = line.split("不涉及行为回归", 1)[1]
             rest = re.sub(r"^[\s，,:：）)]+", "", rest)
             rest = re.sub(r"^原因\s*[:：]\s*", "", rest)
-            if re.search(r"[^\s）)]", rest):
+            # 标点与 Markdown 格式标记不算原因，须剩实字（终审 P1）
+            if re.search(r"[0-9A-Za-z\u4e00-\u9fff]", rest):
                 return []
     if not ids:
         return ["「回归守卫」段缺清单编号 R-xx 或「不涉及行为回归」豁免"
