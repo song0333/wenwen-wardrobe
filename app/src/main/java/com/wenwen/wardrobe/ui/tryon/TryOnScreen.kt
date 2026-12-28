@@ -98,6 +98,7 @@ import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.WenwenEmptyState
 import com.wenwen.wardrobe.ui.components.rememberAsyncPhotoByFile
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
+import com.wenwen.wardrobe.ui.match.MatchSwapOutcome
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -186,6 +187,12 @@ fun TryOnScreen(
      */
     previewPageState: TryOnPageState? = null,
     previewOptimistic: TryOnOptimisticState? = null,
+    /**
+     * 单套换一套（Issue #669）：宿主按锁定件不动、其他槽换新
+     * 生成下一套并替换当前套；无备选返回明示原因。不传时
+     * 保持旧多套 advance 与单套禁用几何（Preview/截图不变）。
+     */
+    onSwapOutfit: (() -> MatchSwapOutcome)? = null,
 ) {
     val colors = LocalWenwenColors.current
     val context = LocalContext.current
@@ -1026,6 +1033,7 @@ fun TryOnScreen(
                     }
                 },
                 onBusyChanged = { contentBusy = it },
+                onSwapOutfit = onSwapOutfit,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -1155,6 +1163,7 @@ private fun TryOnContent(
     onPersonPhotoClick: (() -> Unit)? = null,
     onOpenFullscreen: (TryOnFullscreenSource) -> Unit = {},
     onBusyChanged: (Boolean) -> Unit = {},
+    onSwapOutfit: (() -> MatchSwapOutcome)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
@@ -1169,6 +1178,7 @@ private fun TryOnContent(
     }
     var version by remember(state) { mutableIntStateOf(0) }
     var swapping by remember(state) { mutableStateOf(false) }
+    var swapNotice by remember(state) { mutableStateOf<String?>(null) }
     var generationJob by remember(state) { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     @Suppress("UNUSED_EXPRESSION")
@@ -1354,11 +1364,31 @@ private fun TryOnContent(
         Spacer(modifier = Modifier.height(WenwenTokens.Spacing.compactGap))
         // 只留换一套全宽次级按钮（Issue #654）：就穿这套与收藏
         // 搭配移出本页；生成中置灰禁用，取消是唯一可点动作。
+        // 单套回调模式（Issue #669）：宿主只带一套进试穿，
+        // outfitCount 恒 1、canSwap 恒假，旧条件永远灰掉。
+        // 有回调时不查多套条件，无备选也可点明示原因；
+        // 生成中、忙碌、已确认仍禁用。多套保持原 advance。
+        val singleSwapMode = controller.outfitCount == 1 &&
+            onSwapOutfit != null
         SwapOutfitButton(
-            enabled = controller.canSwap && !swapping && !busy &&
-                !controller.isGenerating && controller.outfitCount > 1,
+            enabled = if (singleSwapMode) {
+                !swapping && !busy && !controller.isGenerating &&
+                    !controller.confirmed
+            } else {
+                controller.canSwap && !swapping && !busy &&
+                    !controller.isGenerating && controller.outfitCount > 1
+            },
             onClick = {
-                if (controller.currentIndexIsLast()) {
+                if (singleSwapMode) {
+                    when (val outcome = onSwapOutfit?.invoke()) {
+                        is MatchSwapOutcome.Swapped -> swapNotice = null
+                        is MatchSwapOutcome.NoAlternative ->
+                            swapNotice = outcome.message
+                        MatchSwapOutcome.SavingBlocked ->
+                            swapNotice = "搭配正在保存，稍后再换一套。"
+                        null -> Unit
+                    }
+                } else if (controller.currentIndexIsLast()) {
                     controller.swap()
                     version++
                 } else {
@@ -1375,7 +1405,9 @@ private fun TryOnContent(
         Spacer(modifier = Modifier.height(WenwenTokens.Spacing.compactGap))
         val notice = when {
             busy -> null
-            controller.swapExhausted -> "已是最后一套搭配。"
+            swapNotice != null -> swapNotice
+            controller.swapExhausted && controller.outfitCount > 1 ->
+                "已是最后一套搭配。"
             else -> null
         }
         // 单一动态状态区（Issue #438）：状态、主动作、次动作与
