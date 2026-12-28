@@ -22,10 +22,10 @@
 | R-03 | 进主界面重复弹旧试穿单「试穿图好了」横幅 | 部分守住 | #658 | TryOnBanner628Test | 冷启/回前台真机复核归 #467 |
 | R-04 | 衣橱详情返回一级页，搜索框自己播收缩动画 | 部分守住 | #659 | WardrobeSavedStateTest、WardrobeSearchCapsuleScreenTest、WardrobeHostScreenTest | 首帧无中间展开帧的真机观感归 #467 |
 | R-05 | 「用它搭一套」疑似直达试穿，根因为连点穿透 | 部分守住 | #660 | ClickThroughGuard657Test | 真机连点手感归 #467 |
-| R-06 | 类别二级页「用它搭一套」落搭配页，应直达试穿预览 | 部分守住 | #669 修复 PR | LockGate563Test、MatchSwap669Test、ClickThroughGuard657Test | 真机直达与返回落点归 #467 |
-| R-07 | 试穿预览「换一套」灰色禁用点不动 | 部分守住 | #669 修复 PR | MatchSwap669Test、TryOnSwap669UiTest | 真机换套手感与无备选提示归 #467 |
+| R-06 | 类别二级页「用它搭一套」落搭配页，应直达试穿预览 | 部分守住 | #671 | LockGate563Test、MatchSwap669Test、ClickThroughGuard657Test | 真机直达与返回落点归 #467 |
+| R-07 | 试穿预览「换一套」灰色禁用点不动 | 部分守住 | #671 | MatchSwap669Test、TryOnSwap669UiTest | 真机换套手感与无备选提示归 #467 |
 
-最近一次通过证据（五条共同）：提交 444da07（#660 合入后 main，含五条全部修复），CI workflow 的 Test job 成功，run https://github.com/song0333/wenwen-wardrobe/actions/runs/52224879152 ，2026-12-28 核对。后续每条以各自最近一次 CI 通过为准更新。
+最近一次通过证据：R-01 至 R-05 提交 444da07（#660 合入后 main），CI Test job 成功，run https://github.com/song0333/wenwen-wardrobe/actions/runs/52224879152 ；R-06、R-07 提交 0b9aab53（#671 合入后 main），七项必需 CI 全绿，run https://github.com/song0333/wenwen-wardrobe/actions/runs/52280950976 ，2026-12-28 核对。后续每条以各自最近一次 CI 通过为准更新。
 
 ## R-01 一加应用内更新签名校验失败
 
@@ -83,7 +83,7 @@
 - 首次反馈：2026-12-28，用户，真机（型号与版本未记录）。
 - 现象：衣橱类别二级页底部点「用它搭一套」进搭配页，用户定版应直达虚拟试穿预览，锁定该件、其他部位可换。
 - 根因：类别页入口复用 DetailUse 预锁定，成功无条件切搭配页且不补空位。
-- 修复 PR：#669 修复 PR（合入后补链接）。
+- 修复 PR：https://github.com/song0333/wenwen-wardrobe/pull/671 。
 - 守卫：单测，必需 Test job。LockGate563Test（CategoryUse 补空位、包配饰不跳）、MatchSwap669Test（只保留本件锁定）、ClickThroughGuard657Test（直达试穿连点屏蔽）。
 - 已知缺口：真机直达试穿、返回回类别二级页、旧锁清理的整圈旅程未验，归 #467。
 
@@ -93,6 +93,6 @@
 - 首次反馈：2026-12-28，用户，真机（型号与版本未记录）。
 - 现象：虚拟试穿预览页「换一套」灰色无法点击，有锁定件时也点不动。
 - 根因：按钮启用条件要求 outfitCount>1，宿主只带单套进试穿，恒禁用。
-- 修复 PR：#669 修复 PR（合入后补链接）。
+- 修复 PR：https://github.com/song0333/wenwen-wardrobe/pull/671 。
 - 守卫：单测与 Compose UI 测试，必需 Test job。MatchSwap669Test（锁定不动、留空不回填、空槽补位、无备选不改状态、连衣裙互斥）、TryOnSwap669UiTest（单套可点、无备选明示、不传回调旧禁用）。
 - 已知缺口：真机换套手感、生成中禁用、今日/心动入口换套整圈未验，归 #467。
