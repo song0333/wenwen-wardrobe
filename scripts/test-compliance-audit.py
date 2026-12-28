@@ -72,6 +72,8 @@ eq("reg-unknown-id-with-placeholder-exempt-warns",
    len(m.audit_regression("## 回归守卫\n- 清单编号：R-99（或：不涉及行为回归，原因：）",
                           code, known_ids=known)), 1)
 r = m.audit_pr(H, anchor(), code, known_ids=known)
+eq("reg-empty-exempt-reason-warns",
+   len(m.audit_regression("## 回归守卫\n不涉及行为回归，原因：", code, known_ids=known)), 1)
 eq("reg-warn-not-blocked", (r[0], len(m.audit_pr.last_warnings)), (True, 1))
 print("FAILURES:", fails) if fails else print("all compliance-audit self-tests PASS")
 sys.exit(1 if fails else 0)
