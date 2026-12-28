@@ -511,6 +511,18 @@ class MatchController(
     /** 亲手留空部位快照，试穿换一套不回填（Issue #669）。 */
     fun explicitEmptySlots(): Set<MatchSlot> = explicitEmpty.toSet()
 
+    /**
+     * 成套核心部位是否齐（Issue #669 类别直达试穿门槛）：
+     * 上装加下装或连衣裙；亲手留空的部位算用户选择不拦，
+     * 外套与鞋缺失不拦。补空位后核心仍缺，宿主留原页明示，
+     * 不带不成套搭配进试穿。
+     */
+    fun coreMissingSlots(): List<MatchSlot> =
+        listOf(MatchSlot.TOP, MatchSlot.BOTTOM).filter { slot ->
+            selections[slot] == null && slot !in explicitEmpty &&
+                !(slot == MatchSlot.TOP && dressSelected)
+        }
+
     /** 亲手留空又锁定的部位，换一套后仍保留锁态（Issue #669）。 */
     fun lockedEmptySlots(): Set<MatchSlot> =
         locked.intersect(explicitEmpty)

@@ -5246,9 +5246,24 @@ fun WenwenApp(
                             onLocked = {
                                 val outfit =
                                     matchController.currentTryOnOutfit()
-                                if (outfit == null) {
+                                val coreMissing =
+                                    matchController.coreMissingSlots()
+                                if (outfit == null ||
+                                    coreMissing.isNotEmpty()
+                                ) {
+                                    // 补空位后核心部位仍缺（Issue
+                                    // #669 codex P1）：留原页明示
+                                    // 缺什么，不带不成套进试穿。
                                     detailExternalMessage =
-                                        "暂时没凑出一套，先去搭配页看看。"
+                                        if (coreMissing.isEmpty()) {
+                                            "暂时没凑出一套，先去搭配页看看。"
+                                        } else {
+                                            "衣橱里还缺" + coreMissing
+                                                .joinToString("、") {
+                                                    it.label
+                                                } +
+                                                "，先录一件再用它搭一套。"
+                                        }
                                     false
                                 } else {
                                     openTryOn(

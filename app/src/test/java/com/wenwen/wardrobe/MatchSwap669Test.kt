@@ -29,6 +29,20 @@ class MatchSwap669Test {
         assertEquals(listOf(bottom.id), controller.lockedItemIds())
     }
 
+    @Test fun coreMissingSlotsGateDirectTryOn() {
+        val controller = demoMatchController(emptySlot = MatchSlot.BOTTOM)
+        assertEquals(
+            listOf(MatchSlot.BOTTOM),
+            controller.coreMissingSlots(),
+        )
+        // 亲手留空算用户选择，不拦直达试穿。
+        assertTrue(controller.clearSlot(MatchSlot.BOTTOM))
+        assertTrue(controller.coreMissingSlots().isEmpty())
+        // 外套与鞋缺失不拦。
+        val noShoes = demoMatchController(emptySlot = MatchSlot.SHOES)
+        assertTrue(noShoes.coreMissingSlots().isEmpty())
+    }
+
     @Test fun swapKeepsLockedAndExplicitEmptyChangesOthers() {
         val controller = demoMatchController()
         assertTrue(controller.clearSlot(MatchSlot.SHOES))
