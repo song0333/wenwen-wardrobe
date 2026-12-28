@@ -8,7 +8,7 @@ appId: com.wenwen.wardrobe
 - tapOn: "搭配"
 - assertVisible: "心动"
 - assertVisible: "试穿这套"
-- assertVisible: "上衣，QC上衣.*"
+- assertVisible: "上衣，QC上装.*"
 - assertVisible: "下装，QC下装.*"
 - assertVisible: "外套，QC外套.*"
 - assertVisible: "鞋，QC鞋.*"
