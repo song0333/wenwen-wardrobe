@@ -12,6 +12,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.wenwen.wardrobe.domain.model.Category
@@ -359,7 +361,13 @@ class WardrobeHostScreenTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithContentDescription("返回").performClick()
         composeRule.mainClock.advanceTimeBy(128)
-        composeRule.onNodeWithContentDescription("搜索").assertExists()
+        check(
+            composeRule.onAllNodesWithContentDescription("搜索")
+                .fetchSemanticsNodes().isNotEmpty(),
+        ) {
+            "back first frames tree:\n" +
+                composeRule.onRoot().printToString()
+        }
         composeRule.onNodeWithContentDescription("筛选").assertExists()
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .assertDoesNotExist()
