@@ -925,6 +925,11 @@ fun TryOnScreen(
         TryOnHeader(
             onBack = onBack,
             showMenu = !contentBusy,
+            // 就穿这套移出主区（Issue #654）后，定版入口收进菜单
+            // 「确认穿着」，穿了记录旅程不 orphan；生成中菜单隐藏。
+            onConfirmWorn = currentOutfit?.let { outfit ->
+                { onFinalize(outfit) }
+            },
             // 手动发送收进菜单（Issue #438），失败与未配置时
             // 状态区另给次动作兜底，不藏到找不到。
             onShareManualQueue = if (manualQueue != null) {
@@ -1034,6 +1039,7 @@ fun TryOnScreen(
 private fun TryOnHeader(
     onBack: () -> Unit,
     showMenu: Boolean = true,
+    onConfirmWorn: (() -> Unit)? = null,
     onShareManualQueue: (() -> Unit)? = null,
     onImportManualQueue: (() -> Unit)? = null,
 ) {
@@ -1045,7 +1051,7 @@ private fun TryOnHeader(
         onBack = onBack,
         parentMargin = WenwenTokens.TryOn.headerSideMargin,
     ) {
-        if (showMenu && (onShareManualQueue != null || onImportManualQueue != null)) {
+        if (showMenu && (onConfirmWorn != null || onShareManualQueue != null || onImportManualQueue != null)) {
             Box {
                 HeaderIconButton(
                     iconRes = R.drawable.ic_more,
@@ -1053,6 +1059,15 @@ private fun TryOnHeader(
                     onClick = { menuOpen = true },
                 )
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (onConfirmWorn != null) {
+                        DropdownMenuItem(
+                            text = { Text("确认穿着") },
+                            onClick = {
+                                menuOpen = false
+                                onConfirmWorn()
+                            },
+                        )
+                    }
                     if (onShareManualQueue != null) {
                         DropdownMenuItem(
                             text = { Text("手动发给 Marley") },

@@ -86,8 +86,10 @@ class TryOnFavoriteFinalize233Test {
 
     @Test fun tryOnFavoriteAndLikePersistThroughHost() {
         val screen = source("ui/tryon/TryOnScreen.kt")
-        assertTrue("onToggleFavorite(current, target)" in screen)
-                assertTrue("controller.setFavorited(target)" in screen)
+        // Issue #654：试穿页去掉收藏搭配，心动在搭配页；定版入口
+        // 收进菜单确认穿着，穿了记录旅程保留。
+        assertFalse("onToggleFavorite(current, target)" in screen)
+        assertTrue("确认穿着" in screen)
                 assertFalse("controller.toggleFavorite()" in screen)
         val host = source("ui/navigation/WenwenApp.kt")
         assertTrue("writeTodayOutfitFlag(outfit, favorite = target)" in host)
