@@ -427,8 +427,17 @@ class WardrobeHostScreenTest {
     fun deepManualExpandedDetailReturnStaysExpanded() {
         // 深处手动展开进详情返回：保持展开。旧口径手动展开
         // 标记丢失，锚点恢复落深处后位置校正打回收起。
+        // 保存实例恢复（模拟进程被杀，首帧加载态）同样保持。
         val repository = FakeItemRepository(manyItems())
-        setHost(repository)
+        val tester = StateRestorationTester(composeRule)
+        tester.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                WenwenApp(
+                    itemRepository = repository,
+                    initialEntry = WenwenNavEntry(WenwenRoute.Wardrobe),
+                )
+            }
+        }
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithContentDescription(
                 "单品", substring = true,
@@ -445,6 +454,20 @@ class WardrobeHostScreenTest {
 
         clickVisibleItem()
         composeRule.onNodeWithContentDescription("返回").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
+            .assertExists()
+        composeRule.onNodeWithContentDescription("搜索")
+            .assertDoesNotExist()
+
+        // 进程重建：首帧加载态不复位恢复的手动展开，
+        // 内容到达锚点落深处后仍保持展开。
+        tester.emulateSavedInstanceStateRestore()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithContentDescription(
+                "搜索单品、颜色、标签",
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .assertExists()
