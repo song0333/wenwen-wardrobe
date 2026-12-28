@@ -80,7 +80,9 @@ class TryOnFavoriteFinalize233Test {
         assertTrue("controller.currentTryOnOutfit()" in match)
         assertTrue("onOpenTryOn(outfit)" in match)
         val host = source("ui/navigation/WenwenApp.kt")
-        assertTrue("fun openTryOn(outfit: TodayOutfit)" in host)
+        // Issue #669：openTryOn 增加换一套锁上下文可选参数。
+        assertTrue("fun openTryOn(" in host)
+        assertTrue("lockedItemIds: Set<String>? = null" in host)
         assertTrue("onOpenTryOn = { outfit -> openTryOn(outfit) }" in host)
     }
 
