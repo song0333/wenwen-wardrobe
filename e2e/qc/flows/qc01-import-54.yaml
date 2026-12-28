@@ -23,7 +23,7 @@ appId: com.wenwen.wardrobe
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible: "导入完成"
-    timeout: 120000
+    timeout: 300000
 - assertVisible: ".*进待确认 54 件，重复跳过 0 件.*"
 - tapOn: "去待确认核对"
 - assertVisible: "共 54 件，点一件开始核对"

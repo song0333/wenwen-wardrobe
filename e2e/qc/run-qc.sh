@@ -22,6 +22,7 @@ for flow in e2e/qc/flows/*.yaml; do
   echo "== $name"
   if ! time maestro test "$flow" --format junit --output "e2e-report/$name.xml"; then
     fail=1
+    adb exec-out screencap -p > "e2e-report/$name-fail.png" || true
   fi
 done
 exit "$fail"
