@@ -114,6 +114,12 @@ fun MyOutfitsScreen(
     removingFavoriteIds: Set<String> = emptySet(),
     removingLikeIds: Set<String> = emptySet(),
     photoFileFor: (String) -> File? = { null },
+    /**
+     * 打开详情/预览大图时回报搭配 id 与实际打开的封面哈希
+     * （Issue #628）：宿主核对封面确是该套试穿图后清未查看
+     * 标记，封面回退单品图时不清。默认空实现供预览与截图。
+     */
+    onViewOutfitCover: (String, String?) -> Unit = { _, _ -> },
 ) {
     val colors = LocalWenwenColors.current
     // 双分段状态迁 MyOutfitsViewModel（Issue #347）：Screen 无 key
@@ -278,9 +284,13 @@ fun MyOutfitsScreen(
                     isDemo = isDemo,
                     photoFileFor = photoFileFor,
                     removing = card.id in removingIds,
-                    onOpenDetail = { overlayViewModel.openDetail(card.id) },
+                    onOpenDetail = {
+                        overlayViewModel.openDetail(card.id)
+                        onViewOutfitCover(card.id, card.coverPhotoHash)
+                    },
                     onLongPressPreview = {
                         overlayViewModel.openPreview(card.id)
+                        onViewOutfitCover(card.id, card.coverPhotoHash)
                     },
                     onRemove = { remove(card) },
                 )

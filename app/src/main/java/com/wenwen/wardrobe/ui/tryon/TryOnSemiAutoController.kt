@@ -4,6 +4,7 @@ import com.wenwen.wardrobe.data.analytics.AnalyticsEventName
 import com.wenwen.wardrobe.data.analytics.TryOnTelemetrySink
 import com.wenwen.wardrobe.data.tryon.TryOnCacheConsentRecord
 import com.wenwen.wardrobe.data.tryon.TryOnCacheScope
+import com.wenwen.wardrobe.data.tryon.TryOnCompletionLogic
 import com.wenwen.wardrobe.data.tryon.TryOnConfigCodeClient
 import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
 import com.wenwen.wardrobe.data.tryon.TryOnConsentRecord
@@ -509,6 +510,38 @@ class TryOnSemiAutoController(
 
     /** 已看到上身图，清除红点（Issue #438）。 */
     fun markDoneSeen(requestId: String) = store.markDoneSeen(requestId)
+
+    /** 未查看结果的首次发现时刻，0 为旧格式未知（Issue #628）。 */
+    fun unseenDoneAtMillis(): Map<String, Long> =
+        store.loadUnseenDoneAtMillis()
+
+    /** 已展示过就绪横幅的请求 id（Issue #628 落盘去重）。 */
+    fun bannerShownDoneIds(): Set<String> = store.loadBannerShownDoneIds()
+
+    /** 记一笔横幅已展示；true 为首次，false 为此前已展示。 */
+    fun markBannerShownDone(requestId: String): Boolean =
+        store.markBannerShownDone(requestId)
+
+    /**
+     * 心动搭配/搭配详情打开上身图后清未查看标记（Issue
+     * #628）：只清身份与结果哈希都对上的记录，返回实际
+     * 清掉的 id 供宿主同步红点状态。调用方放后台线程。
+     */
+    fun markDoneSeenForViewedOutfit(
+        outfitId: String,
+        viewedPhotoHash: String?,
+    ): List<String> {
+        val manualById = queueStore.load().associateBy { it.id }
+        val cleared = TryOnCompletionLogic.unseenIdsToClearOnView(
+            records = store.loadRecords(),
+            unseenIds = store.loadUnseenDoneIds(),
+            outfitId = outfitId,
+            viewedPhotoHash = viewedPhotoHash,
+            outfitIdForRecord = { outfitIdOf(it, manualById) },
+        )
+        cleared.forEach { store.markDoneSeen(it) }
+        return cleared
+    }
 
     /** 已弹过完成通知的请求 id（Issue #446 去重，与红点分开记账）。 */
     fun notifiedDoneIds(): Set<String> = store.loadNotifiedDoneIds()
@@ -1372,12 +1405,14 @@ class TryOnSemiAutoController(
             val outcomes = records.map { refreshLocked(it.id, nowMillis) }
             // 完成发现记未读（Issue #438）：只在非完成转完成时记，
             // 已查看清除后不因重复刷新复活；试穿页自动切上身后清除，
-            // 离开页面时搭配页入口亮红点。
+            // 离开页面时搭配页入口亮红点。发现时刻随记落盘
+            // （Issue #628 横幅 72 小时新鲜窗口），不用记录
+            // updatedAt，后者会被 ack 等后续写刷新冒充新完成。
             records.forEach { record ->
                 if (before[record.id] != TryOnRemoteState.DONE &&
                     store.recordFor(record.id)?.state == TryOnRemoteState.DONE
                 ) {
-                    store.markDoneUnseen(record.id)
+                    store.markDoneUnseen(record.id, nowMillis)
                 }
             }
             val changed = records.any {
