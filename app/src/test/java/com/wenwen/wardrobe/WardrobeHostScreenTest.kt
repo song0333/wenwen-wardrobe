@@ -10,7 +10,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.onNode
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.wenwen.wardrobe.domain.model.Category
@@ -297,23 +299,17 @@ class WardrobeHostScreenTest {
             )
         }
 
-    /** 上滑到深处并等搜索收起落稳（标题行双图标出现、输入框不在）。 */
+    /** 滚到深处并等搜索收起落稳（标题行双图标出现、输入框不在）。 */
     private fun scrollDeepUntilSearchCollapsed() {
-        repeat(4) {
-            composeRule.onAllNodesWithContentDescription(
-                "单品", substring = true,
-            )[0].performTouchInput { swipeUp() }
-            composeRule.waitForIdle()
-            if (composeRule.onAllNodesWithContentDescription("搜索")
-                    .fetchSemanticsNodes().isNotEmpty()
-            ) {
-                return
-            }
-        }
+        // 语义滚动到深处单品：网格真实位置进深处，位置校正
+        // 把搜索目标打到收起并落稳，与用户下滑到深处同终态。
+        composeRule.onNode(hasScrollToIndexAction())
+            .performScrollToIndex(24)
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithContentDescription("搜索")
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .assertDoesNotExist()
     }

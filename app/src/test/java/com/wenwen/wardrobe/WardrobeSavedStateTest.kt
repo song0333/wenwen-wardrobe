@@ -133,9 +133,11 @@ class WardrobeSavedStateTest {
                 save(WardrobeSearchGestureHolder())
             }
         }
-        assertEquals(emptyList<String>(), emptyList)
+        // listSaver 空列表保存为 null 表示不保存，恢复走初值。
+        assertNull(emptyList)
         assertNull(
-            WardrobeSearchGestureSaver.restore(emptyList!!)?.gesture,
+            WardrobeSearchGestureSaver.restore(emptyList<String>())
+                ?.gesture,
         )
         // 损坏数据回空不崩；未知意图只丢意图，进度夹回合法区间。
         assertNull(
