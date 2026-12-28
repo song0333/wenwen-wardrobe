@@ -4034,7 +4034,6 @@ fun WenwenApp(
     var tryOnReadyBanner by remember {
         mutableStateOf<Pair<String, String?>?>(null)
     }
-    var tryOnBannerShownIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var tryOnBannerCheckSeq by remember { mutableIntStateOf(0) }
     val tryOnRefreshMutex = remember { Mutex() }
     /**
@@ -4074,16 +4073,18 @@ fun WenwenApp(
                     context, recordId, outfitId,
                 )
                 // 弹过或没权限都记账只给一次机会，之后靠红点与横幅；
-                // 没弹成的留给就绪横幅，不标记已展示。
+                // 没弹成的留给就绪横幅，不标记已展示。通知已弹的
+                // 同步落盘横幅已展示（Issue #628），重启后不再
+                // 补弹一条内容相同的就绪横幅，红点照常保留。
                 withContext(Dispatchers.IO) {
                     tryOnSemiAuto.markDoneNotified(recordId)
+                    if (posted) tryOnSemiAuto.markBannerShownDone(recordId)
                 }
                 if (posted) {
                     tryOnNotificationAnalytics.onShown(
                         recordId,
                         tryOnSemiAuto.recordFor(recordId)?.attempt ?: 1,
                     )
-                    tryOnBannerShownIds = tryOnBannerShownIds + recordId
                 } else {
                     bannerCheckNeeded = true
                 }
@@ -4127,9 +4128,11 @@ fun WenwenApp(
             )
         }
     }
-    // 回 App 就绪横幅（Issue #446 兜底）：冷启或回前台发现未查看的
-    // 已完成结果，非试穿页展示一次，点开直达上身；红点照常保留，
-    // 查看上身后由试穿页清除。同一结果本进程只展示一次。
+    // 回 App 就绪横幅（Issue #446 兜底、#628 去重与过期）：
+    // 冷启或回前台发现 72 小时内首次发现、未查看且横幅从未
+    // 展示过的已完成结果，非试穿页展示一次，点开直达上身；
+    // 展示记账落盘，杀进程重进不复弹，超期或发现时间未知
+    // 的旧单只留红点。红点照常保留，查看上身后清除。
     LaunchedEffect(
         appForeground, route, resumeCheckSeq, tryOnBannerCheckSeq,
     ) {
@@ -4137,18 +4140,22 @@ fun WenwenApp(
             return@LaunchedEffect
         }
         val ready = withContext(Dispatchers.IO) {
-            val unseen = tryOnSemiAuto.unseenDoneIds()
-            tryOnSemiAuto.records().firstOrNull { record ->
-                record.state == TryOnRemoteState.DONE &&
-                    record.id in unseen &&
-                    record.id !in tryOnBannerShownIds &&
-                    tryOnSemiAuto.hasLocalResult(record.id)
+            val candidate = TryOnCompletionLogic.readyBannerCandidate(
+                records = tryOnSemiAuto.records(),
+                unseenAtMillis = tryOnSemiAuto.unseenDoneAtMillis(),
+                bannerShownIds = tryOnSemiAuto.bannerShownDoneIds(),
+                nowMillis = System.currentTimeMillis(),
+                hasLocalResult = { tryOnSemiAuto.hasLocalResult(it) },
+            )
+            // 先落盘记账再展示：记账成功才弹，进程在展示前
+            // 被杀也只损失这一条横幅、红点还在，不会复弹。
+            candidate?.takeIf {
+                tryOnSemiAuto.markBannerShownDone(it.id)
             }?.let { record ->
                 record.id to tryOnSemiAuto.outfitIdForRecord(record)
             }
         }
         if (ready != null) {
-            tryOnBannerShownIds = tryOnBannerShownIds + ready.first
             tryOnReadyBanner = ready
         }
     }
@@ -5424,6 +5431,33 @@ fun WenwenApp(
                     removingFavoriteIds = removingFavoriteIds,
                     removingLikeIds = removingLikeIds,
                     photoFileFor = photoFileFor,
+                    onViewOutfitCover = { outfitId, coverPhotoHash ->
+                        // 心动详情/预览打开上身图清未查看（Issue
+                        // #628）：封面确是该套 tryOnPhotoHash 且
+                        // 文件在本机才清，封面回退单品图不清；
+                        // 记录身份与结果哈希在控制器内再核一遍。
+                        if (!demoSession && coverPhotoHash != null) {
+                            val outfit = roomOutfits?.firstOrNull {
+                                it.id == outfitId && it.deletedAt == null
+                            }
+                            if (outfit?.tryOnPhotoHash == coverPhotoHash &&
+                                photoFileFor(coverPhotoHash)?.isFile == true
+                            ) {
+                                scope.launch {
+                                    val cleared = withContext(Dispatchers.IO) {
+                                        tryOnSemiAuto
+                                            .markDoneSeenForViewedOutfit(
+                                                outfitId, coverPhotoHash,
+                                            )
+                                    }
+                                    if (cleared.isNotEmpty()) {
+                                        tryOnUnseenDoneIds =
+                                            tryOnUnseenDoneIds - cleared.toSet()
+                                    }
+                                }
+                            }
+                        }
+                    },
                     onRetryFavorites = { retryFavorites() },
                     onRetryLikes = { retryLikes() },
                     onUndoRemoveFavorite = {

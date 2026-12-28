@@ -121,6 +121,8 @@ class TryOnSemiAutoStore(
     private val recordsFile: File get() = File(dir, "remote-records.jsonl")
     private val unseenDoneFile: File get() = File(dir, "unseen-done.properties")
     private val notifiedDoneFile: File get() = File(dir, "notified-done.properties")
+    private val bannerShownDoneFile: File
+        get() = File(dir, "banner-shown-done.properties")
     private val cancelIntentFile: File get() = File(dir, "cancel-intent.properties")
     private val pendingConfigCodeFile: File
         get() = File(dir, "config-code-pending.properties")
@@ -412,22 +414,82 @@ class TryOnSemiAutoStore(
     fun recordFor(id: String): TryOnRemoteRecord? = loadRecords().firstOrNull { it.id == id }
 
     /**
-     * 未查看的已完成结果（Issue #438 红点）：只存请求 id，
-     * 旧版忽略此文件不崩；查看上身图后清除，与完成通知共用一份。
+     * 未查看的已完成结果（Issue #438 红点）：存请求 id 与首次
+     * 发现完成的时间戳（Issue #628，值即发现时刻 epoch 毫秒，
+     * 不是记录 updatedAt，后者会被 ack 等后续写刷新）。旧版
+     * 只写 id=1，读到 1 视为发现时间未知（记 0），横幅判定
+     * 对未知时间不弹、只留红点，旧单残留不再每次冷启误弹；
+     * 旧版读新文件只认键名，同样不崩。查看上身图后清除。
      */
     fun loadUnseenDoneIds(): Set<String> = loadIdSet(unseenDoneFile)
 
+    /** 未查看结果的首次发现时刻；0 表示旧格式未知时间。 */
+    fun loadUnseenDoneAtMillis(): Map<String, Long> =
+        readProps(unseenDoneFile).entries
+            .filter { it.key.isNotBlank() }
+            .associate { (id, value) ->
+                id to if (value == "1") {
+                    0L
+                } else {
+                    value.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                }
+            }
+
+    /**
+     * 记一笔未查看。已在集合里保留首次发现时刻不刷新，
+     * 重复刷新不把旧单洗成新单（Issue #628）。
+     */
     @Synchronized
-    fun markDoneUnseen(requestId: String) {
+    fun markDoneUnseen(
+        requestId: String,
+        nowMillis: Long = System.currentTimeMillis(),
+    ) {
         if (requestId.isBlank()) return
-        saveIdSet(unseenDoneFile, loadUnseenDoneIds() + requestId)
+        val current = loadUnseenDoneAtMillis()
+        if (requestId in current) return
+        saveUnseenDone(current + (requestId to nowMillis.coerceAtLeast(0L)))
     }
 
     @Synchronized
     fun markDoneSeen(requestId: String) {
-        val current = loadUnseenDoneIds()
+        val current = loadUnseenDoneAtMillis()
         if (requestId !in current) return
-        saveIdSet(unseenDoneFile, current - requestId)
+        saveUnseenDone(current - requestId)
+    }
+
+    private fun saveUnseenDone(unseenAtMillis: Map<String, Long>) {
+        dir.mkdirs()
+        writeAtomic(
+            unseenDoneFile,
+            if (unseenAtMillis.isEmpty()) {
+                ""
+            } else {
+                unseenAtMillis.entries.sortedBy { it.key }
+                    .joinToString("\n") { (id, atMillis) ->
+                        // 未知时间写回旧值 1，降级旧版与再升级
+                        // 都仍按未知处理，不冒充刚发现。
+                        "$id=${if (atMillis > 1L) atMillis else 1}"
+                    } + "\n"
+            },
+        )
+    }
+
+    /**
+     * 已展示过就绪横幅的请求 id（Issue #628 落盘去重）：
+     * 与未读红点分开记账，横幅同一记录只弹一次，进程重启
+     * 不复弹，红点保留到真正查看。只存请求 id，旧版忽略
+     * 此文件不崩。
+     */
+    fun loadBannerShownDoneIds(): Set<String> = loadIdSet(bannerShownDoneFile)
+
+    /** 记一笔横幅已展示；返回 true 表示首次，false 表示此前已展示。 */
+    @Synchronized
+    fun markBannerShownDone(requestId: String): Boolean {
+        if (requestId.isBlank()) return false
+        val current = loadBannerShownDoneIds()
+        if (requestId in current) return false
+        saveIdSet(bannerShownDoneFile, current + requestId)
+        return true
     }
 
     /**

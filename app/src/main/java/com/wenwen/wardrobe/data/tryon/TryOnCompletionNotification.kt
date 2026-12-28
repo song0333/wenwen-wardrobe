@@ -42,6 +42,60 @@ object TryOnCompletionLogic {
     const val TEXT: String = "点开看上身效果"
 
     /**
+     * 就绪横幅的新鲜窗口（Issue #628）：首次发现完成超过
+     * 72 小时的旧未查看单不再弹横幅，只留入口红点。
+     */
+    const val BANNER_MAX_AGE_MILLIS: Long = 72L * 60L * 60L * 1000L
+
+    /**
+     * 回 App 就绪横幅候选（Issue #628）：已完成、未查看、
+     * 横幅从未展示过（落盘去重，重启不复弹）、首次发现
+     * 在 72 小时内、结果图已在本机。发现时间未知（旧格式
+     * 残留，记 0）不弹只留红点；发现时间在未来按时钟
+     * 回拨处理为刚发现，不因回拨吞掉新完成提示。
+     */
+    fun readyBannerCandidate(
+        records: List<TryOnRemoteRecord>,
+        unseenAtMillis: Map<String, Long>,
+        bannerShownIds: Set<String>,
+        nowMillis: Long,
+        hasLocalResult: (String) -> Boolean,
+    ): TryOnRemoteRecord? = records.firstOrNull { record ->
+        val discoveredAt = unseenAtMillis[record.id] ?: return@firstOrNull false
+        record.state == TryOnRemoteState.DONE &&
+            record.id !in bannerShownIds &&
+            discoveredAt > 0L &&
+            nowMillis - discoveredAt <= BANNER_MAX_AGE_MILLIS &&
+            hasLocalResult(record.id)
+    }
+
+    /**
+     * 在心动搭配/搭配详情打开上身图时可清的未查看标记
+     * （Issue #628）：身份绑定与试穿页一致且更严——记录须
+     * 已完成、仍未查看、属于打开的这套搭配，且记录的
+     * 结果哈希与实际打开的封面哈希一致（封面回退到单品图
+     * 或挂的是旧结果时不清新单）。调用方还须确认打开的
+     * 哈希确是该搭配的 tryOnPhotoHash 且文件在本机。
+     */
+    fun unseenIdsToClearOnView(
+        records: List<TryOnRemoteRecord>,
+        unseenIds: Set<String>,
+        outfitId: String,
+        viewedPhotoHash: String?,
+        outfitIdForRecord: (TryOnRemoteRecord) -> String?,
+    ): List<String> {
+        if (outfitId.isBlank() || viewedPhotoHash.isNullOrBlank()) {
+            return emptyList()
+        }
+        return records.filter { record ->
+            record.state == TryOnRemoteState.DONE &&
+                record.id in unseenIds &&
+                record.resultSha256 == viewedPhotoHash &&
+                outfitIdForRecord(record) == outfitId
+        }.map { it.id }
+    }
+
+    /**
      * 本轮新完成、值得弹通知的记录：状态 DONE、未读标记是本轮
      * 新出现的（页内完成或回 App 前已完成的旧未读不补弹，靠红点
      * 与横幅兜底）、从未弹过、结果图已在本机可打开。取消、失败、
