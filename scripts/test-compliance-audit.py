@@ -51,7 +51,14 @@ eq("img-branch-ref-resolvable-pass",
 # --- 回归守卫提醒（#662）：只 WARN 不拦 ---
 known = {"R-01", "R-02"}
 eq("reg-missing-section-warns", len(m.audit_regression("正文", code, known_ids=known)), 1)
-eq("reg-exempt-pass", m.audit_regression("不涉及行为回归，纯文案", code, known_ids=known), [])
+eq("reg-exempt-pass",
+   m.audit_regression("## 回归守卫\n不涉及行为回归，纯文案", code, known_ids=known), [])
+eq("reg-template-comment-not-exempt",
+   len(m.audit_regression("<!-- 纯文档写「不涉及行为回归」豁免 -->\n## 回归守卫\n- 清单编号：R-<编号>",
+                          code, known_ids=known)), 1)
+eq("reg-exempt-outside-section-warns",
+   len(m.audit_regression("不涉及行为回归\n## 回归守卫\n- 守卫用例：某测试",
+                          code, known_ids=known)), 1)
 eq("reg-known-id-pass",
    m.audit_regression("## 回归守卫\n- 清单编号：R-01", code, known_ids=known), [])
 eq("reg-unknown-id-warns",

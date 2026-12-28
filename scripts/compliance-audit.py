@@ -144,13 +144,17 @@ def audit_regression(body, changed, known_ids=None):
     """
     if not classify(changed)["code"]:
         return []
-    text = body or ""
-    if "不涉及行为回归" in text:
-        return []
-    if "回归守卫" not in text:
+    # 剥 HTML 注释：模板注释本身含豁免句与段名，不能冒充已填写（终审 P1）
+    text = re.sub(r"<!--.*?-->", "", body or "", flags=re.S)
+    sec = re.search(r"^##\s*回归守卫\s*$(.*?)(?=^##\s|\Z)", text,
+                    flags=re.M | re.S)
+    if not sec:
         return ["缺「回归守卫」段：修 Bug 请写清单编号 R-xx 加守卫用例，"
-                "或写「不涉及行为回归」豁免（#662，只提醒不拦）"]
-    ids = {"R-" + n for n in REGRESSION_ID_RE.findall(text)}
+                "或在该段写「不涉及行为回归」豁免（#662，只提醒不拦）"]
+    section = sec.group(1)
+    if "不涉及行为回归" in section:
+        return []
+    ids = {"R-" + n for n in REGRESSION_ID_RE.findall(section)}
     if not ids:
         return ["「回归守卫」段缺清单编号 R-xx 或「不涉及行为回归」豁免"
                 "（#662，只提醒不拦）"]
