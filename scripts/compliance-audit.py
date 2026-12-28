@@ -13,6 +13,10 @@ code 改动 gradle/lint/target-tests 必须 pass，docs-only 才许 exempt。
 7-40 位十六进制，必须是 head/base 真实前缀（前 7 位命中但后半截
 编造直接 BLOCKED），或为可解析提交；链接实际请求须 200，
 404/410 BLOCKED，429/5xx/超时/网络错误只 WARN 不误杀。
+回归守卫（#662）：code 改动 PR 正文应有「回归守卫」段，写
+docs/regression-from-real-use.md 清单编号（R-xx）或「不涉及行为
+回归」豁免；缺段、缺编号、编号不在清单里只报 WARN 不拦合入，
+拦截强度另经用户确认。
 用法：python3 scripts/compliance-audit.py [--repo song0333/wenwen-wardrobe]
 """
 import argparse
@@ -119,12 +123,67 @@ def audit_images(head, base, body, repo="song0333/wenwen-wardrobe",
     return problems, warnings
 
 
+REGRESSION_ID_RE = re.compile(r"\bR-(\d+)\b")
+
+
+def known_regression_ids():
+    """本地清单 docs/regression-from-real-use.md 里的编号集合；读不到返回空集。"""
+    p = Path(__file__).parent.parent / "docs" / "regression-from-real-use.md"
+    try:
+        return {"R-" + n for n in REGRESSION_ID_RE.findall(
+            p.read_text(encoding="utf-8"))}
+    except OSError:
+        return set()
+
+
+def audit_regression(body, changed, known_ids=None):
+    """回归守卫提醒（#662）：只返回 warnings，永不拦截。
+
+    code 改动须有「回归守卫」段并写清单编号 R-xx 或「不涉及行为
+    回归」豁免；编号不在清单里也提醒。docs-only 不提醒。
+    """
+    if not classify(changed)["code"]:
+        return []
+    # 剥 HTML 注释：模板注释本身含豁免句与段名，不能冒充已填写（终审 P1）
+    text = re.sub(r"<!--.*?-->", "", body or "", flags=re.S)
+    sec = re.search(r"^##\s*回归守卫\s*$(.*?)(?=^##\s|\Z)", text,
+                    flags=re.M | re.S)
+    if not sec:
+        return ["缺「回归守卫」段：修 Bug 请写清单编号 R-xx 加守卫用例，"
+                "或在该段写「不涉及行为回归」豁免（#662，只提醒不拦）"]
+    section = sec.group(1)
+    ids = {"R-" + n for n in REGRESSION_ID_RE.findall(section)}
+    if not ids:
+        # 豁免须是填了原因的实写行；模板占位（含 <编号> 或空原因）不算
+        for line in section.splitlines():
+            if "不涉及行为回归" not in line or "<" in line:
+                continue
+            rest = line.split("不涉及行为回归", 1)[1]
+            rest = re.sub(r"^[\s，,:：）)]+", "", rest)
+            rest = re.sub(r"^原因\s*[:：]\s*", "", rest)
+            # 标点与 Markdown 格式标记不算原因，须剩实字（终审 P1）
+            if re.search(r"[0-9A-Za-z\u4e00-\u9fff]", rest):
+                return []
+    if not ids:
+        return ["「回归守卫」段缺清单编号 R-xx 或「不涉及行为回归」豁免"
+                "（#662，只提醒不拦）"]
+    known = known_regression_ids() if known_ids is None else known_ids
+    unknown = sorted(ids - known) if known else []
+    if unknown:
+        return [f"回归编号 {unknown} 不在 docs/regression-from-real-use.md "
+                "清单里，先登记新编号（#662，只提醒不拦）"]
+    return []
+
+
 def audit_pr(head, body, changed, base="", repo="song0333/wenwen-wardrobe",
-             http_status=_http_status, resolve=_resolve_commit):
+             http_status=_http_status, resolve=_resolve_commit,
+             known_ids=None):
     """返回 (ok, 原因列表)。changed 为 PR 改动文件路径列表。"""
     problems = []
+    reg_warnings = audit_regression(body, changed, known_ids=known_ids)
     m = ANCHOR_RE.search(body or "")
     if not m:
+        audit_pr.last_warnings = reg_warnings
         return False, ["缺 preflight-receipt 机器锚点行"]
     a_head, profile, gradle, lint, target = m.groups()
     if a_head != head:
@@ -143,7 +202,7 @@ def audit_pr(head, body, changed, base="", repo="song0333/wenwen-wardrobe",
     img_problems, img_warnings = audit_images(
         head, base, body, repo=repo, http_status=http_status, resolve=resolve)
     problems += img_problems
-    audit_pr.last_warnings = img_warnings
+    audit_pr.last_warnings = reg_warnings + img_warnings
     return not problems, problems
 
 
