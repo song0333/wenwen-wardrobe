@@ -25,7 +25,7 @@
 | R-06 | 类别二级页「用它搭一套」落搭配页，应直达试穿预览 | 部分守住 | #671 | LockGate563Test、MatchSwap669Test、ClickThroughGuard657Test | 真机直达与返回落点归 #467 |
 | R-07 | 试穿预览「换一套」灰色禁用点不动 | 部分守住 | #671 | MatchSwap669Test、TryOnSwap669UiTest | 真机换套手感与无备选提示归 #467 |
 
-最近一次通过证据（五条共同）：提交 444da07（#660 合入后 main，含五条全部修复），CI workflow 的 Test job 成功，run https://github.com/song0333/wenwen-wardrobe/actions/runs/52224879152 ，2026-12-28 核对。后续每条以各自最近一次 CI 通过为准更新。
+最近一次通过证据：R-01 至 R-05 提交 444da07（#660 合入后 main），CI Test job 成功，run https://github.com/song0333/wenwen-wardrobe/actions/runs/52224879152 ；R-06、R-07 提交 0b9aab53（#671 合入后 main），七项必需 CI 全绿，run https://github.com/song0333/wenwen-wardrobe/actions/runs/52280950976 ，2026-12-28 核对。后续每条以各自最近一次 CI 通过为准更新。
 
 ## R-01 一加应用内更新签名校验失败
 
