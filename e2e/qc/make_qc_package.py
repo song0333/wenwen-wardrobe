@@ -46,7 +46,8 @@ DISTRIBUTION = [
                     "HANDBAG", "BACKPACK"], 5),
 ]
 COLORS = ["NEUTRAL", "BEIGE_BROWN", "PINK", "RED", "GREEN", "BLUE", "PURPLE", "MULTI"]
-SEASONS = [["SPRING", "AUTUMN"], ["SUMMER"], ["WINTER"], ["ALL_SEASON"]]
+SEASONS = [["SPRING", "AUTUMN"], ["SUMMER"], ["WINTER"],
+           ["SPRING", "SUMMER", "AUTUMN", "WINTER"]]  # 包格式只收春夏秋冬，不收 ALL_SEASON
 
 # 跳过件位置（0 基全局序号）：3 件缺必填 + 3 件待核对，散布不同类别
 MISSING_IDX = {3, 20, 41}
