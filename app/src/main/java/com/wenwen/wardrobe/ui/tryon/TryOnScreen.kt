@@ -1483,6 +1483,7 @@ private fun TryOnDisplay(
                             .graphicsLayer {
                                 scaleX = WenwenTokens.TryOn.maskBackdropScale
                                 scaleY = WenwenTokens.TryOn.maskBackdropScale
+                                alpha = WenwenTokens.TryOn.maskBackdropAlpha
                             }
                             .blur(WenwenTokens.TryOn.maskBlurRadius),
                     )
@@ -1494,6 +1495,7 @@ private fun TryOnDisplay(
                             .graphicsLayer {
                                 scaleX = WenwenTokens.TryOn.maskBackdropScale
                                 scaleY = WenwenTokens.TryOn.maskBackdropScale
+                                alpha = WenwenTokens.TryOn.maskBackdropAlpha
                             }
                             .blur(WenwenTokens.TryOn.maskBlurRadius),
                     )
@@ -1505,6 +1507,7 @@ private fun TryOnDisplay(
                             .graphicsLayer {
                                 scaleX = WenwenTokens.TryOn.maskBackdropScale
                                 scaleY = WenwenTokens.TryOn.maskBackdropScale
+                                alpha = WenwenTokens.TryOn.maskBackdropAlpha
                             }
                             .blur(WenwenTokens.TryOn.maskBlurRadius),
                     )
@@ -1628,6 +1631,7 @@ private fun TryOnDisplay(
                             .graphicsLayer {
                                 scaleX = WenwenTokens.TryOn.maskBackdropScale
                                 scaleY = WenwenTokens.TryOn.maskBackdropScale
+                                alpha = WenwenTokens.TryOn.maskBackdropAlpha
                             }
                             .blur(WenwenTokens.TryOn.maskBlurRadius),
                     )
@@ -1655,7 +1659,7 @@ private fun TryOnDisplay(
                             maxLines = 1,
                         )
                     }
-                } else {
+                } else if (!busy) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(
@@ -1877,7 +1881,7 @@ private fun TryOnItemStrip(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(WenwenTokens.TryOn.itemStripHeight)
+                .height(WenwenTokens.TryOn.itemMaskHeight)
                 .clip(WenwenTokens.Radius.cardSmall)
                 .background(
                     tryOnMaskBrush(
