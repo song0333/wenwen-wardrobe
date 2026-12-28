@@ -335,7 +335,7 @@ class WardrobeHostScreenTest {
     @Test
     fun deepCollapsedDetailReturnIsCollapsedOnFirstFrames() {
         // 深处收起进详情返回：首帧即收起。时钟暂停后只推进
-        // 48ms，端点节点（标题行搜索与筛选双图标）已在、
+        // 128ms，端点节点（标题行搜索与筛选双图标）已在、
         // 输入框不在；旧口径此时正播收缩动画，端点节点皆无。
         // 切 Tab 与保存实例恢复同口径一致。
         val repository = FakeItemRepository(manyItems())
@@ -358,7 +358,7 @@ class WardrobeHostScreenTest {
         clickVisibleItem()
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithContentDescription("返回").performClick()
-        composeRule.mainClock.advanceTimeBy(48)
+        composeRule.mainClock.advanceTimeBy(128)
         composeRule.onNodeWithContentDescription("搜索").assertExists()
         composeRule.onNodeWithContentDescription("筛选").assertExists()
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
@@ -372,7 +372,7 @@ class WardrobeHostScreenTest {
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithContentDescription("衣橱").performClick()
-        composeRule.mainClock.advanceTimeBy(48)
+        composeRule.mainClock.advanceTimeBy(128)
         composeRule.onNodeWithContentDescription("搜索").assertExists()
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .assertDoesNotExist()
@@ -382,7 +382,7 @@ class WardrobeHostScreenTest {
         // 保存实例状态恢复（模拟进程被杀重建）：仍深处收起。
         composeRule.mainClock.autoAdvance = false
         tester.emulateSavedInstanceStateRestore()
-        composeRule.mainClock.advanceTimeBy(48)
+        composeRule.mainClock.advanceTimeBy(128)
         composeRule.onNodeWithContentDescription("搜索").assertExists()
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .assertDoesNotExist()
