@@ -263,7 +263,7 @@ fun WardrobeScreen(
     // 从未保存过才认 Preview/截图注入初值。
     val searchGestureHolder: WardrobeSearchGestureHolder =
         rememberSaveable(
-            stateSaver = WardrobeSearchGestureSaver,
+            saver = WardrobeSearchGestureSaver,
         ) {
             WardrobeSearchGestureHolder()
         }
