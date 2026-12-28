@@ -40,6 +40,13 @@ CI 见 `.github/workflows/e2e-nightly.yml`（schedule、手动触发，及改动
 app/src/main、e2e、构建文件或该 workflow 的 PR；非必需检查，逐条结果
 汇总进 step summary，报告 artifact 保留 14 天）。
 
+## QC 仿真集（Issue #665）
+
+54 件脱敏合成样本加四条旅程（录入规模、搭配、试穿 mock 硬隔离、
+更新入口），说明、脱敏口径、稳定性记录与升门禁判定见
+`e2e/qc/README.md`。本机跑 `bash e2e/qc/run-qc.sh`；CI 在同一
+非必需 job 内七条冒烟后跑，升必需须用户新批准。
+
 ## 已知限制
 
 - Maestro 无「按住滑选」手势：FanMenu 三动作的扇区判定由
