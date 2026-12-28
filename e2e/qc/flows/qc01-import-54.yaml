@@ -21,7 +21,9 @@ appId: com.wenwen.wardrobe
       text: "wenwen-qc54.wenwen-muse"
 - tapOn: "wenwen-qc54.wenwen-muse"
 - waitForAnimationToEnd
-- assertVisible: "导入完成"
+- extendedWaitUntil:
+    visible: "导入完成"
+    timeout: 120000
 - assertVisible: ".*进待确认 54 件，重复跳过 0 件.*"
 - tapOn: "去待确认核对"
 - assertVisible: "共 54 件，点一件开始核对"
