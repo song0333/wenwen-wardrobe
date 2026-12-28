@@ -907,6 +907,10 @@ fun TryOnScreen(
     // 生成中蒙版态（Issue #654）：内容层上报，顶栏菜单同步隐藏，
     // 忙碌时除返回与取消外无可点入口。
     var contentBusy by remember { mutableStateOf(false) }
+    // 生成开始时关闭已打开的全屏覆盖层，蒙版锁定不留后门。
+    LaunchedEffect(contentBusy) {
+        if (contentBusy) fullscreenSource = null
+    }
     Box(modifier = modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
@@ -965,7 +969,7 @@ fun TryOnScreen(
                 queueNotice = manualQueueVm.queueNotice,
                 pageState = previewPageState ?: semiAutoVm.pageState,
                 optimistic = previewOptimistic ?: semiAutoVm.optimistic,
-                elapsedTickEnabled = semiAuto != null,
+                elapsedTickEnabled = semiAuto != null || previewPageState == null,
                 onResultSeen = { recordId ->
                     val semi = semiAuto
                     if (semi != null) {
@@ -1201,7 +1205,8 @@ private fun TryOnContent(
     // 计时起点认受理时刻，旧通道与乐观态从进入忙碌起算。
     val busyMaskLabel = statusModel.busyMaskLabel
     val busy = busyMaskLabel != null
-    val busyFallbackStart = remember(busyMaskLabel, outfit.id) {
+    // 起点按忙碌会话记，标签切换（发送中到正在取消）不重置。
+    val busyFallbackStart = remember(busy, outfit.id) {
         System.currentTimeMillis()
     }
     val busyStartMillis = statusModel.waitingStartMillis ?: busyFallbackStart

@@ -12,6 +12,10 @@ import com.wenwen.wardrobe.ui.tryon.tryOnStatusZoneModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 
 /**
  * Issue #654：生成中粉紫渐变蒙版忙碌判定、真实计时与部位标注。
@@ -115,5 +119,55 @@ class TryOnGradientMask654Test {
             state(TryOnPagePhase.GENERATING, record(TryOnRemoteState.CLAIMED)),
         )
         assertEquals("生成完成后显示上身效果图", generating.primary.subtitle)
+    }
+}
+
+/** 生成中蒙版交互锁定（Issue #654 codex P1）：除取消外不可点。 */
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(
+    org.robolectric.annotation.GraphicsMode.Mode.NATIVE,
+)
+@org.robolectric.annotation.Config(sdk = [34], qualifiers = "w361dp-h800dp")
+class TryOnGradientMask654UiTest {
+    @get:org.junit.Rule
+    val composeRule = androidx.compose.ui.test.junit4
+        .createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    @org.junit.Test fun generatingMaskLocksEverythingExceptCancel() {
+        val start = System.currentTimeMillis() - 62_000L
+        composeRule.setContent {
+            com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme(darkTheme = false) {
+                com.wenwen.wardrobe.ui.tryon.TryOnScreen(
+                    onBack = {},
+                    onNavigate = {},
+                    initialState = com.wenwen.wardrobe.ui.tryon.TryOnUiState
+                        .Content(com.wenwen.wardrobe.ui.today.demoTodayOutfits),
+                    isDemo = true,
+                    previewPageState = TryOnPageState(
+                        phase = TryOnPagePhase.GENERATING,
+                        record = TryOnRemoteRecord(
+                            id = "req-654",
+                            state = TryOnRemoteState.CLAIMED,
+                            outfitId = "demo-1",
+                            enqueuedAtMillis = start,
+                            updatedAtMillis = start,
+                        ),
+                    ),
+                )
+            }
+        }
+        composeRule.onNodeWithText("生成中").assertExists()
+        composeRule.onNodeWithText("1:02").assertExists()
+        composeRule.onNodeWithText("取消").assertExists()
+        composeRule.onNodeWithContentDescription("换一套搭配")
+            .assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("外套 羊绒大衣")
+            .assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("更多操作")
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("就穿这套").assertDoesNotExist()
+        composeRule.onNodeWithText("收藏搭配").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("全屏查看结果图")
+            .assertDoesNotExist()
     }
 }
