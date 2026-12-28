@@ -1,5 +1,6 @@
 package com.wenwen.wardrobe
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -12,8 +13,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.printToString
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.wenwen.wardrobe.domain.model.Category
@@ -334,12 +333,43 @@ class WardrobeHostScreenTest {
         }
     }
 
+    /**
+     * 时钟暂停下直接触发语义 OnClick：输入注入在暂停时钟下
+     * 不落地，语义动作同步走导航，随后逐帧推进看首帧。
+     */
+    private fun clickSemanticsAction(description: String) {
+        val node = composeRule
+            .onNodeWithContentDescription(description)
+            .fetchSemanticsNode()
+        val action = node.config[SemanticsActions.OnClick].action
+        check(action != null) { "$description 没有 OnClick 语义动作" }
+        action.invoke()
+    }
+
+    /**
+     * 逐帧推进到衣橱页出现，再推进三帧等飞行壳坐标量测，
+     * 返回时仍在返回后最初几帧内（旧口径收缩动画未落稳，
+     * 端点节点不存在，可判别首帧是否即收起）。
+     */
+    private fun advanceUntilWardrobeFirstFrames() {
+        repeat(60) {
+            composeRule.mainClock.advanceTimeByFrame()
+            if (composeRule.onAllNodesWithText("我的衣橱")
+                    .fetchSemanticsNodes().isNotEmpty()
+            ) {
+                repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+                return
+            }
+        }
+        check(false) { "逐帧推进 60 帧衣橱页仍未出现" }
+    }
+
     @Test
     fun deepCollapsedDetailReturnIsCollapsedOnFirstFrames() {
-        // 深处收起进详情返回：首帧即收起。时钟暂停后只推进
-        // 128ms，端点节点（标题行搜索与筛选双图标）已在、
-        // 输入框不在；旧口径此时正播收缩动画，端点节点皆无。
-        // 切 Tab 与保存实例恢复同口径一致。
+        // 深处收起进详情返回：首帧即收起。时钟暂停逐帧推进
+        // 到衣橱出现后最初几帧，端点节点（标题行搜索与筛选
+        // 双图标）已在、输入框不在；旧口径此时正播收缩动画，
+        // 端点节点皆无。切 Tab 与保存实例恢复同口径一致。
         val repository = FakeItemRepository(manyItems())
         val tester = StateRestorationTester(composeRule)
         tester.setContent {
@@ -359,15 +389,9 @@ class WardrobeHostScreenTest {
 
         clickVisibleItem()
         composeRule.mainClock.autoAdvance = false
-        composeRule.onNodeWithContentDescription("返回").performClick()
-        composeRule.mainClock.advanceTimeBy(128)
-        check(
-            composeRule.onAllNodesWithContentDescription("搜索")
-                .fetchSemanticsNodes().isNotEmpty(),
-        ) {
-            "back first frames tree:\n" +
-                composeRule.onRoot().printToString()
-        }
+        clickSemanticsAction("返回")
+        advanceUntilWardrobeFirstFrames()
+        composeRule.onNodeWithContentDescription("搜索").assertExists()
         composeRule.onNodeWithContentDescription("筛选").assertExists()
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .assertDoesNotExist()
@@ -379,8 +403,8 @@ class WardrobeHostScreenTest {
         composeRule.onNodeWithContentDescription("今日").performClick()
         composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
-        composeRule.onNodeWithContentDescription("衣橱").performClick()
-        composeRule.mainClock.advanceTimeBy(128)
+        clickSemanticsAction("衣橱")
+        advanceUntilWardrobeFirstFrames()
         composeRule.onNodeWithContentDescription("搜索").assertExists()
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .assertDoesNotExist()
@@ -390,7 +414,7 @@ class WardrobeHostScreenTest {
         // 保存实例状态恢复（模拟进程被杀重建）：仍深处收起。
         composeRule.mainClock.autoAdvance = false
         tester.emulateSavedInstanceStateRestore()
-        composeRule.mainClock.advanceTimeBy(128)
+        advanceUntilWardrobeFirstFrames()
         composeRule.onNodeWithContentDescription("搜索").assertExists()
         composeRule.onNodeWithContentDescription("搜索单品、颜色、标签")
             .assertDoesNotExist()
