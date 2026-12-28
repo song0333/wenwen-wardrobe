@@ -49,6 +49,22 @@ val matchVisibleSlots: List<MatchSlot> = listOf(
 )
 
 /**
+ * 试穿页换一套结果（Issue #669）：只有至少一个未锁定部位
+ * 真实换了单品才 Swapped；无备选明示原因且不改任何状态，
+ * 不假装换了。保存中单独成态，同样不改状态。
+ */
+sealed interface MatchSwapOutcome {
+    data class Swapped(
+        val outfit: TodayOutfit,
+        val changedSlots: Set<MatchSlot>,
+    ) : MatchSwapOutcome
+
+    data class NoAlternative(val message: String) : MatchSwapOutcome
+
+    data object SavingBlocked : MatchSwapOutcome
+}
+
+/**
  * 分类到搭配部位的历史映射（Issue #165、#597）：裙装归下装，
  * 包、配饰和其他归 ACCESSORY 兼容槽。映射保留供旧搭配、详情与
  * 心动按原单品清单展示；新搭配自动操作不从该池选件，不并入鞋槽。
@@ -492,6 +508,13 @@ class MatchController(
         MatchSlot.entries.filter { it in locked }
             .mapNotNull { selections[it]?.id }
 
+    /** 亲手留空部位快照，试穿换一套不回填（Issue #669）。 */
+    fun explicitEmptySlots(): Set<MatchSlot> = explicitEmpty.toSet()
+
+    /** 亲手留空又锁定的部位，换一套后仍保留锁态（Issue #669）。 */
+    fun lockedEmptySlots(): Set<MatchSlot> =
+        locked.intersect(explicitEmpty)
+
     /** 某部位的可选单品。 */
     fun optionsOf(slot: MatchSlot): List<MatchItem> =
         poolItems.filter { it.slot == slot }
@@ -683,12 +706,22 @@ class MatchController(
      * 返回 false 让宿主留在详情明说。失败检查都在变更之前，
      * 不存在换到一半失败要回滚的中间态。
      */
-    fun selectAndLock(item: MatchItem): Boolean {
+    fun selectAndLock(item: MatchItem, clearOtherLocks: Boolean = false): Boolean {
         if (isSaving) return false
         // 包、配饰和其他不进搭配页（Issue #597），入口文案由 LockGate 明示。
         if (item.slot == MatchSlot.ACCESSORY) return false
         val slot = item.slot
-        if (selections[slot]?.id == item.id && slot in locked) return true
+        if (selections[slot]?.id == item.id && slot in locked) {
+            // 类别二级页直达试穿（Issue #669）：只保留本件锁定，
+            // 旧锁不污染「其他部位可换」。
+            if (clearOtherLocks && locked != setOf(slot)) {
+                locked.clear()
+                locked.add(slot)
+                revision++
+                resetSaveAfterMutation()
+            }
+            return true
+        }
         // 亲手用它搭以本件为准（Issue #520 终审 P1）：连衣裙与
         // 上衣冲突时清空冲突部位，不拼出上衣加连衣裙叠穿。
         if (slot == MatchSlot.BOTTOM && item.category == Category.DRESS) {
@@ -704,11 +737,128 @@ class MatchController(
         if (selections[slot]?.id != item.id) aiReason = null
         selections[slot] = item
         explicitEmpty.remove(slot)
+        if (clearOtherLocks) locked.clear()
         locked.add(slot)
         userTouched = true
         revision++
         resetSaveAfterMutation()
         return true
+    }
+
+    /**
+     * 试穿页换一套（Issue #669，用户定版）：以当前试穿套为
+     * 基准规划，锁定件不动、亲手留空不回填、未锁已选换不同
+     * 件、未锁空槽补位；今日/心动套与搭配当前选择不一致时
+     * 不跳无关旧套，锁只认与当前套的交集。先全量规划再一次
+     * 提交，无任何真实变化返回 NoAlternative 且状态原样不动；
+     * 成功才回写选择与锁态。历史配饰附加件原样保留。
+     */
+    fun swapTryOnOutfit(
+        currentItemIds: List<String>,
+        lockedItemIds: Set<String>,
+        explicitEmptySlots: Set<MatchSlot>,
+        lockedEmptySlots: Set<MatchSlot> = emptySet(),
+        random: Random = Random.Default,
+    ): MatchSwapOutcome {
+        if (isSaving) return MatchSwapOutcome.SavingBlocked
+        val byId = poolItems.associateBy { it.id }
+        if (currentItemIds.none { it in byId }) {
+            return MatchSwapOutcome.NoAlternative(
+                "这套不在衣橱候选里了，先去搭配页选一套再换。",
+            )
+        }
+        val current = matchVisibleSlots.associateWith { slot ->
+            currentItemIds.mapNotNull { byId[it] }
+                .firstOrNull { it.slot == slot }
+        }
+        val currentAccessory = currentItemIds.mapNotNull { byId[it] }
+            .firstOrNull { it.slot == MatchSlot.ACCESSORY }
+        val effectiveLocked = lockedItemIds.intersect(currentItemIds.toSet())
+        fun isLockedSlot(slot: MatchSlot): Boolean =
+            current[slot]?.id in effectiveLocked
+        fun fillableEmpty(slot: MatchSlot): Boolean =
+            current[slot] == null && slot !in explicitEmptySlots
+        // 上衣在场或可补位时下装备选排除连衣裙，防叠穿；
+        // 上衣亲手留空或池里没有上衣时才允许换入连衣裙。
+        val topWillBePresent = current[MatchSlot.TOP] != null ||
+            (fillableEmpty(MatchSlot.TOP) &&
+                optionsOf(MatchSlot.TOP).isNotEmpty())
+        val planned = current.toMutableMap()
+        fun planSlot(slot: MatchSlot, excludeDress: Boolean) {
+            if (isLockedSlot(slot)) return
+            val item = current[slot]
+            if (item == null && slot in explicitEmptySlots) return
+            val candidates = optionsOf(slot).filter { option ->
+                option.id != item?.id &&
+                    !(excludeDress && option.category == Category.DRESS)
+            }
+            if (candidates.isNotEmpty()) {
+                planned[slot] = candidates.random(random)
+            }
+        }
+        planSlot(MatchSlot.BOTTOM, excludeDress = topWillBePresent)
+        // 规划后下装是连衣裙时上衣不补不换，保持互斥。
+        if (planned[MatchSlot.BOTTOM]?.category != Category.DRESS) {
+            planSlot(MatchSlot.TOP, excludeDress = false)
+        }
+        planSlot(MatchSlot.OUTERWEAR, excludeDress = false)
+        planSlot(MatchSlot.SHOES, excludeDress = false)
+        val changed = matchVisibleSlots.filter { slot ->
+            planned[slot]?.id != current[slot]?.id
+        }.toSet()
+        if (changed.isEmpty()) {
+            val anyUnlocked = matchVisibleSlots.any { slot ->
+                !isLockedSlot(slot) &&
+                    !(current[slot] == null && slot in explicitEmptySlots)
+            }
+            return MatchSwapOutcome.NoAlternative(
+                if (anyUnlocked) {
+                    "没有可换的了，衣橱里同部位只有这些，先录几件再换。"
+                } else {
+                    "其他部位都锁定或留空了，先解锁一件再换。"
+                },
+            )
+        }
+        matchVisibleSlots.forEach { slot -> selections[slot] = planned[slot] }
+        if (currentAccessory != null) {
+            selections[MatchSlot.ACCESSORY] = currentAccessory
+        }
+        explicitEmpty.clear()
+        explicitEmpty.addAll(
+            explicitEmptySlots.filter { planned[it] == null },
+        )
+        locked.clear()
+        locked.addAll(
+            matchVisibleSlots.filter { slot ->
+                planned[slot]?.id in effectiveLocked
+            },
+        )
+        locked.addAll(lockedEmptySlots.intersect(explicitEmpty))
+        aiReason = null
+        userTouched = true
+        revision++
+        resetSaveAfterMutation()
+        val outfit = currentTryOnOutfit()
+            ?: return MatchSwapOutcome.NoAlternative(
+                "没有可换的了，衣橱里同部位只有这些，先录几件再换。",
+            )
+        val withAccessory = if (currentAccessory == null) {
+            outfit
+        } else {
+            outfit.copy(
+                items = outfit.items + TodayItem(
+                    name = currentAccessory.name,
+                    detail = currentAccessory.detail,
+                    kind = currentAccessory.kind,
+                    colorTier = currentAccessory.colorTier,
+                    id = currentAccessory.id,
+                    photoHash = currentAccessory.photoHash,
+                    category = currentAccessory.category,
+                    warmth = currentAccessory.warmth,
+                ),
+            )
+        }
+        return MatchSwapOutcome.Swapped(withAccessory, changed)
     }
 
     /** 同部位轮换到下一件单品。锁定、空部位、保存中或没有备选时返回 false。 */

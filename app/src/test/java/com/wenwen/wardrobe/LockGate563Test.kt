@@ -25,6 +25,21 @@ class LockGate563Test {
     }
 
     @Test
+    fun `category use attempt fills around slot for direct try on`() {
+        // Issue #669：类别二级页锁定本件并补空位后直达试穿。
+        assertEquals(
+            PreLockDecision.Attempt(fillAroundSlot = true),
+            LockGate.preLockAttempt(EntrySource.CategoryUse, true),
+        )
+        assertEquals(
+            PreLockDecision.NotInMatch("包和配饰不进搭配页了，衣橱里照常能看。"),
+            LockGate.preLockAttempt(
+                EntrySource.CategoryUse, true, inMatchSlots = false,
+            ),
+        )
+    }
+
+    @Test
     fun `detail use attempt does not fill around slot`() {
         assertEquals(
             PreLockDecision.Attempt(fillAroundSlot = false),

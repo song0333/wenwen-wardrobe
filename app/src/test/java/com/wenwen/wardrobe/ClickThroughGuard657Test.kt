@@ -57,7 +57,9 @@ class ClickThroughGuard657Test {
         // 预锁定成功标记到达搭配页才屏蔽，普通切换不屏蔽。
         assertTrue(ClickThroughGuard.shouldShield(true, WenwenRoute.Match))
         assertFalse(ClickThroughGuard.shouldShield(false, WenwenRoute.Match))
-        assertFalse(ClickThroughGuard.shouldShield(true, WenwenRoute.TryOn))
+        // Issue #669 类别二级页直达试穿同样屏蔽连点穿透。
+        assertTrue(ClickThroughGuard.shouldShield(true, WenwenRoute.TryOn))
+        assertFalse(ClickThroughGuard.shouldShield(true, WenwenRoute.Wardrobe))
         // 窗口左闭右开：切换瞬间与窗内末尾屏蔽，窗外与负偏移放行。
         assertTrue(ClickThroughGuard.isWithinWindow(0L))
         assertTrue(ClickThroughGuard.isWithinWindow(349L))

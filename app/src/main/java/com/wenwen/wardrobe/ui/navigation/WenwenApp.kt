@@ -94,6 +94,7 @@ import com.wenwen.wardrobe.ui.flowselector.selectorFiltersFor
 import com.wenwen.wardrobe.ui.flowselector.selectorUiState
 import com.wenwen.wardrobe.ui.flowselector.toSelectorItem
 import com.wenwen.wardrobe.ui.match.MatchController
+import com.wenwen.wardrobe.ui.match.MatchSwapOutcome
 import com.wenwen.wardrobe.ui.match.MatchItem
 import com.wenwen.wardrobe.ui.match.MatchSavedState
 import com.wenwen.wardrobe.ui.match.MatchSavedStateSaver
@@ -525,6 +526,17 @@ fun WenwenApp(
     // 展示所选搭配，不拿今日搭配顶替；离开收藏/喜欢/试穿流程后清掉。
     var tryOnSelectedOutfit by remember { mutableStateOf<TodayOutfit?>(null) }
     var tryOnFinalizeError by remember { mutableStateOf<String?>(null) }
+    // 试穿换一套上下文（Issue #669）：进入时锁定件与亲手留空
+    // 快照，换一套只认与当前套交集的锁、留空不回填。
+    var tryOnLockedItemIds by remember {
+        mutableStateOf<Set<String>>(emptySet())
+    }
+    var tryOnExplicitEmptySlots by remember {
+        mutableStateOf<Set<MatchSlot>>(emptySet())
+    }
+    var tryOnLockedEmptySlots by remember {
+        mutableStateOf<Set<MatchSlot>>(emptySet())
+    }
     // 喜欢页真数据（Issue #168）：单独观察喜欢流只认 isLiked，与收藏
     // 双列表不合并；失败单独记保留上一份，重新读取真重订喜欢流与单品流。
     var likedOutfits by remember {
@@ -2378,6 +2390,9 @@ fun WenwenApp(
         source: LockGate.EntrySource,
         item: MatchItem?,
         setMessage: (String?) -> Unit,
+        // 类别二级页直达试穿（Issue #669）：成功落点回调返回
+        // 是否已导航；不传保持切搭配页旧落点。
+        onLocked: (() -> Boolean)? = null,
     ) {
         when (
             val attempt = LockGate.preLockAttempt(
@@ -2389,7 +2404,11 @@ fun WenwenApp(
             is LockGate.PreLockDecision.NotSynced -> setMessage(attempt.message)
             is LockGate.PreLockDecision.NotInMatch -> setMessage(attempt.message)
             is LockGate.PreLockDecision.Attempt -> {
-                val locked = item != null && matchController.selectAndLock(item)
+                val locked = item != null && matchController.selectAndLock(
+                    item,
+                    clearOtherLocks =
+                        source == LockGate.EntrySource.CategoryUse,
+                )
                 when (val result = LockGate.preLockResult(item?.name.orEmpty(), locked)) {
                     is LockGate.PreLockDecision.Locked -> {
                         if (attempt.fillAroundSlot && item != null) {
@@ -2397,8 +2416,15 @@ fun WenwenApp(
                         }
                         setMessage(null)
                         pendingClickShield = true
-                        navigator.navigate(WenwenRoute.Match)
-                        topNoticeController.show(result.notice)
+                        val navigated = onLocked?.invoke() ?: run {
+                            navigator.navigate(WenwenRoute.Match)
+                            true
+                        }
+                        if (navigated) {
+                            topNoticeController.show(result.notice)
+                        } else {
+                            pendingClickShield = false
+                        }
                     }
                     is LockGate.PreLockDecision.SavingBlocked ->
                         setMessage(result.message)
@@ -4011,7 +4037,31 @@ fun WenwenApp(
                 isLiked = it.isLiked,
             )
         }
-    fun openTryOn(outfit: TodayOutfit) {
+    fun openTryOn(
+        outfit: TodayOutfit,
+        lockedItemIds: Set<String>? = null,
+        explicitEmptySlots: Set<MatchSlot>? = null,
+    ) {
+        // 换一套上下文（Issue #669）：默认锁取搭配锁与当前套
+        // 交集；亲手留空只在当前套就是搭配当前套时带入，
+        // 今日/心动套不凭空继承无关留空。
+        val outfitIds = outfit.items.map { it.id }.toSet()
+        tryOnLockedItemIds = (lockedItemIds
+            ?: matchController.lockedItemIds().toSet())
+            .intersect(outfitIds)
+        val isMatchCurrent = outfitIds ==
+            matchController.selectedItemIds().toSet()
+        tryOnExplicitEmptySlots = explicitEmptySlots
+            ?: if (isMatchCurrent) {
+                matchController.explicitEmptySlots()
+            } else {
+                emptySet()
+            }
+        tryOnLockedEmptySlots = if (isMatchCurrent) {
+            matchController.lockedEmptySlots()
+        } else {
+            emptySet()
+        }
         val merge = TryOnEntryCoordinator.mergeEntrySelection(
             selectedOutfitId = outfit.id,
             selectedItemIds = outfit.items.map { it.id },
@@ -4028,6 +4078,25 @@ fun WenwenApp(
         }
         tryOnFinalizeError = null
         navigator.navigate(WenwenRoute.TryOn)
+    }
+    // 换一套成功替换当前试穿套（Issue #669）：合并已保存同套
+    // 标记，不重复导航，返回栈保持原入口。
+    fun replaceTryOnOutfit(outfit: TodayOutfit) {
+        val merge = TryOnEntryCoordinator.mergeEntrySelection(
+            selectedOutfitId = outfit.id,
+            selectedItemIds = outfit.items.map { it.id },
+            selectedTryOnPhotoHash = outfit.tryOnPhotoHash,
+            savedOutfits = savedOutfitSnapshots(),
+        )
+        tryOnSelectedOutfit = when (merge) {
+            TryOnEntryCoordinator.EntryMerge.KeepSelected -> outfit
+            is TryOnEntryCoordinator.EntryMerge.MergeSaved -> outfit.copy(
+                tryOnPhotoHash = merge.tryOnPhotoHash,
+                isFavorite = merge.isFavorite,
+                isLiked = merge.isLiked,
+            )
+        }
+        tryOnFinalizeError = null
     }
     val route = navState.currentEntry.route
     // 试穿完成本地通知 v1（Issue #446）：离开试穿页后宿主 watcher
@@ -4652,6 +4721,43 @@ fun WenwenApp(
                     onToggleLike = { outfit, target ->
                         writeTodayOutfitFlag(outfit, liked = target)
                     },
+                    // 单套换一套（Issue #669）：锁定件不动、其他
+                    // 槽换新；无备选明示。无所选套的今日回退
+                    // 牌组不传回调，保持多套 advance。
+                    onSwapOutfit = if (selectedOutfit == null) {
+                        null
+                    } else {
+                        {
+                            val current = tryOnSelectedOutfit
+                            if (current == null) {
+                                MatchSwapOutcome.NoAlternative(
+                                    "先选一套搭配，再换一套。",
+                                )
+                            } else {
+                                val outcome = matchController
+                                    .swapTryOnOutfit(
+                                        currentItemIds =
+                                            current.items.map { it.id },
+                                        lockedItemIds = tryOnLockedItemIds,
+                                        explicitEmptySlots =
+                                            tryOnExplicitEmptySlots,
+                                        lockedEmptySlots =
+                                            tryOnLockedEmptySlots,
+                                    )
+                                if (outcome is
+                                    MatchSwapOutcome.Swapped
+                                ) {
+                                    tryOnLockedItemIds =
+                                        tryOnLockedItemIds.intersect(
+                                            outcome.outfit.items
+                                                .map { it.id }.toSet(),
+                                        )
+                                    replaceTryOnOutfit(outcome.outfit)
+                                }
+                                outcome
+                            }
+                        }
+                    },
                 )
                 tryOnFinalizeError?.let { message ->
                     val colors = LocalWenwenColors.current
@@ -5125,14 +5231,35 @@ fun WenwenApp(
                         )
                     },
                     onUseInOutfit = { id ->
+                        // 类别二级页直达试穿（Issue #669，用户
+                        // 定版）：锁定本件、补空位后带当前套进
+                        // 虚拟试穿预览，不经搭配页；失败留原页
+                        // 明示。详情页与衣橱围绕它不扩大。
                         val item = matchController.poolItems
                             .firstOrNull { it.id == id }
                             ?: roomItems?.firstOrNull { it.id == id }
                                 ?.toMatchItem()
                         handlePreLock(
-                            LockGate.EntrySource.DetailUse,
+                            LockGate.EntrySource.CategoryUse,
                             item,
-                        ) { detailExternalMessage = it }
+                            { detailExternalMessage = it },
+                        ) {
+                            val outfit =
+                                matchController.currentTryOnOutfit()
+                            if (outfit == null) {
+                                detailExternalMessage =
+                                    "暂时没凑出一套，先去搭配页看看。"
+                                false
+                            } else {
+                                openTryOn(
+                                    outfit,
+                                    lockedItemIds = setOf(id),
+                                    explicitEmptySlots = matchController
+                                        .explicitEmptySlots(),
+                                )
+                                true
+                            }
+                        }
                     },
                     onOpenCombo = { combo ->
                         // 常搭卡按标记进收藏/喜欢列表，与详情同口径。

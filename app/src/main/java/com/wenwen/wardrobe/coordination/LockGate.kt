@@ -11,7 +11,7 @@ package com.wenwen.wardrobe.coordination
 object LockGate {
 
     /** 预锁定入口来源：衣橱围绕它与详情用它搭一套口径差异。 */
-    enum class EntrySource { WardrobeAround, DetailUse }
+    enum class EntrySource { WardrobeAround, DetailUse, CategoryUse }
 
     /** 预锁定判定结果，宿主据此执行 controller 与导航命令。 */
     sealed interface PreLockDecision {
@@ -19,8 +19,10 @@ object LockGate {
         data class NotSynced(val message: String) : PreLockDecision
 
         /**
-         * 可以预锁定：宿主执行 selectAndLock，衣橱入口成功后
-         * 再 aroundSlot 只补空位，详情入口不补。
+         * 可以预锁定：宿主执行 selectAndLock，衣橱围绕与类别
+         * 二级页入口成功后 aroundSlot 只补空位，详情入口不补。
+         * 类别入口（Issue #669）成功后直达试穿预览，只保留
+         * 本件锁定、其他部位可换，宿主落点回调决定去向。
          */
         data class Attempt(val fillAroundSlot: Boolean) : PreLockDecision
 
@@ -58,7 +60,7 @@ object LockGate {
             PreLockDecision.NotInMatch(NOT_IN_MATCH_MESSAGE)
         } else {
             PreLockDecision.Attempt(
-                fillAroundSlot = source == EntrySource.WardrobeAround,
+                fillAroundSlot = source != EntrySource.DetailUse,
             )
         }
 

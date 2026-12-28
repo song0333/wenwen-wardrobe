@@ -19,12 +19,15 @@ object ClickThroughGuard {
     const val WINDOW_MILLIS: Long = 350L
 
     /**
-     * 预锁定成功直切搭配页才屏蔽：宿主在 handlePreLock 成功时
-     * 置 pending 标记，到达搭配页消费。详情返回搭配等普通切换
+     * 预锁定成功直切搭配页或试穿页才屏蔽（Issue #669 类别
+     * 二级页直达试穿同理）：宿主在 handlePreLock 成功时置
+     * pending 标记，到达目标页消费。详情返回搭配等普通切换
      * 不置标记，不屏蔽。
      */
     fun shouldShield(pendingPreLockArrival: Boolean, currentRoute: WenwenRoute): Boolean =
-        pendingPreLockArrival && currentRoute == WenwenRoute.Match
+        pendingPreLockArrival &&
+            (currentRoute == WenwenRoute.Match ||
+                currentRoute == WenwenRoute.TryOn)
 
     /** 距切换时刻是否仍在屏蔽窗口内（左闭右开，窗口外放行）。 */
     fun isWithinWindow(
