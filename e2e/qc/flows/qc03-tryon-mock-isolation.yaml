@@ -16,4 +16,5 @@ appId: com.wenwen.wardrobe
 - assertVisible: "手动发给 Marley"
 - assertNotVisible: "生成中.*"
 - back
-- assertVisible: "心动"
+# QC-02 已心动本套，按钮为已心动态，正则兼容两态
+- assertVisible: ".*心动"
