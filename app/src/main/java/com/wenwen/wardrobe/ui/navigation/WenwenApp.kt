@@ -2389,10 +2389,11 @@ fun WenwenApp(
     fun handlePreLock(
         source: LockGate.EntrySource,
         item: MatchItem?,
-        setMessage: (String?) -> Unit,
         // 类别二级页直达试穿（Issue #669）：成功落点回调返回
-        // 是否已导航；不传保持切搭配页旧落点。
+        // 是否已导航；不传保持切搭配页旧落点。setMessage 放
+        // 最后，旧调用点尾随 lambda 不被 onLocked 抢绑。
         onLocked: (() -> Boolean)? = null,
+        setMessage: (String?) -> Unit,
     ) {
         when (
             val attempt = LockGate.preLockAttempt(
@@ -5242,24 +5243,25 @@ fun WenwenApp(
                         handlePreLock(
                             LockGate.EntrySource.CategoryUse,
                             item,
-                            { detailExternalMessage = it },
-                        ) {
-                            val outfit =
-                                matchController.currentTryOnOutfit()
-                            if (outfit == null) {
-                                detailExternalMessage =
-                                    "暂时没凑出一套，先去搭配页看看。"
-                                false
-                            } else {
-                                openTryOn(
-                                    outfit,
-                                    lockedItemIds = setOf(id),
-                                    explicitEmptySlots = matchController
-                                        .explicitEmptySlots(),
-                                )
-                                true
-                            }
-                        }
+                            onLocked = {
+                                val outfit =
+                                    matchController.currentTryOnOutfit()
+                                if (outfit == null) {
+                                    detailExternalMessage =
+                                        "暂时没凑出一套，先去搭配页看看。"
+                                    false
+                                } else {
+                                    openTryOn(
+                                        outfit,
+                                        lockedItemIds = setOf(id),
+                                        explicitEmptySlots =
+                                            matchController
+                                                .explicitEmptySlots(),
+                                    )
+                                    true
+                                }
+                            },
+                        ) { detailExternalMessage = it }
                     },
                     onOpenCombo = { combo ->
                         // 常搭卡按标记进收藏/喜欢列表，与详情同口径。
