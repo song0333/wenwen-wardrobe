@@ -1904,7 +1904,7 @@
         "core-gate"
       ],
       "origin": "issue-525",
-      "sha256": "b1158c29234add6df5f797e52996ecc0fe57c92cdfc268b25198661efd287af3",
+      "sha256": "b2bf813c17cdde9a2de74707158cd4a7fd3134a300e83aad96d91d638a6abfac",
       "width": 361,
       "height": 800
     },
@@ -1917,7 +1917,7 @@
         "core-gate"
       ],
       "origin": "issue-525",
-      "sha256": "f77ac0e330aa3fb9a38b5d6a9f816b9352998a82fb503d28827d09f6f02141df",
+      "sha256": "dbb5f27fc0bcee5e05e3cbdf2ebcb1bdc57a58d409925feb4e385aeffedb7493",
       "width": 361,
       "height": 800
     },
@@ -1958,7 +1958,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "5b24ffd550590b39d69d5646eb795b03b8729a6894a778f835aa9c7e75e762b3",
+      "sha256": "d179a88d77e3b95e62c5db4f77d06e6230b95d4215a7017f600a624a16a31ca4",
       "width": 361,
       "height": 800
     },
@@ -1971,7 +1971,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "82faf092c34793991b139d4508aabb40579fddbc2f80a3701ba1ab672e2233e5",
+      "sha256": "5e5f657db17cc991b4658f7b0f3acb2b1526afcb41801634626bb11af63b3b99",
       "width": 361,
       "height": 800
     },
@@ -1983,7 +1983,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "9577635f1f2d28e57b4301ccf4d2cec8fd2c8fc83e52e7c1dafaa94ae7d0e8c3",
+      "sha256": "378fdd5eb4fa39654cd6366c3ca71da4f26246966da1163ecac3b82ebb5bc5fa",
       "width": 361,
       "height": 800
     },
@@ -1995,7 +1995,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "41ea4931a91323bbd2354fbfb08ec5afacca66eed90ba3060d712bb32fc7eff9",
+      "sha256": "933ba2666720541e752364a28a0da7281e515f07efe2aaa189c4722b984a8771",
       "width": 361,
       "height": 800
     },
@@ -2028,7 +2028,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "42d176b25833edbe50c03d3b962e8ca0920c50f66705aabde866f8cdcd442281",
+      "sha256": "44097cf45321fd071c5e4437e8829e53faea600ff19146c9c3223b981197879c",
       "width": 361,
       "height": 800
     },
@@ -2039,7 +2039,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "d38c55a43498b88b4e5c7bf70f4422162ef37f44a604ff6c76773424b43c8102",
+      "sha256": "8179f2e174a9cab979c5d70322f8fd4cbf5f891f7d5f3cd32c962a67c15a90ef",
       "width": 361,
       "height": 800
     },
