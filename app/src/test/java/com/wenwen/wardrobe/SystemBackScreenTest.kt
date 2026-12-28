@@ -82,7 +82,7 @@ class SystemBackScreenTest {
         composeRule.onNodeWithContentDescription("搭配").performClick()
         composeRule.onNodeWithContentDescription("试穿这套，当前搭配共 4 件")
             .performClick()
-        composeRule.onNodeWithContentDescription("就穿这套").assertExists()
+        composeRule.onNodeWithContentDescription("换一套搭配").assertExists()
         systemBack()
         assertFalse(activity.isFinishing)
         composeRule.onNodeWithContentDescription("AI 补全，只填空位，不替换已选单品").assertExists()

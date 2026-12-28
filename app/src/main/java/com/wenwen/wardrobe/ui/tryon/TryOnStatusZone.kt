@@ -62,6 +62,31 @@ internal fun TryOnStatusZone(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
+    // 生成中蒙版态（Issue #654）：状态只在蒙版中央说一遍，底部
+    // 只留取消主按钮唯一可点；不可取消的忙碌态不渲染假按钮。
+    if (model.busyMaskLabel != null) {
+        Column(modifier = modifier.fillMaxWidth()) {
+            if (model.showCancel && onCancel != null) {
+                TryOnPrimaryButton(
+                    action = TryOnPrimaryAction("取消", "", true),
+                    onClick = onCancel,
+                )
+            }
+            if (transientNotice != null) {
+                Spacer(modifier = Modifier.height(WenwenTokens.Spacing.tinyGap))
+                Text(
+                    transientNotice,
+                    style = WenwenTokens.Typography.labelLine
+                        .scaledContent(LocalContentFontScale.current),
+                    color = colors.textSecondary,
+                    modifier = Modifier.semantics {
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                )
+            }
+        }
+        return
+    }
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -274,7 +299,7 @@ internal fun TryOnPrimaryButton(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            if (action.subtitle.isNotBlank()) Text(
                 action.subtitle,
                 style = WenwenTokens.Typography.labelLine
                     .scaledContent(LocalContentFontScale.current),

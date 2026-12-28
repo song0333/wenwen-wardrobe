@@ -19,7 +19,7 @@ class TryOnPageRedesign420Test {
 
     @Test fun primaryLabelsByPhase() {
         assertEquals("开始试穿", tryOnPrimaryAction(null).label)
-        assertEquals("好了会显示上身图", tryOnPrimaryAction(state(TryOnPagePhase.READY)).subtitle)
+        assertEquals("生成上身效果图", tryOnPrimaryAction(state(TryOnPagePhase.READY)).subtitle) // Issue #654 去口语化
         assertEquals("去配置", tryOnPrimaryAction(state(TryOnPagePhase.NOT_CONFIGURED)).label)
         assertEquals("更新配置", tryOnPrimaryAction(state(TryOnPagePhase.CONFIG_EXPIRED)).label)
         assertEquals("添加人物照", tryOnPrimaryAction(state(TryOnPagePhase.NO_PERSON_PHOTO)).label)

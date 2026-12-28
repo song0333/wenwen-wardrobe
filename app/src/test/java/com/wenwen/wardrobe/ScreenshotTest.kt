@@ -1587,7 +1587,7 @@ MyOutfitsShot(
         failureReason: String? = null,
         outfitId: String = "demo-1",
     ): TryOnPageState {
-        val start = System.currentTimeMillis() - 210_000L
+        val start = System.currentTimeMillis() - 181_500L // 蒙版计时 3:01 稳定窗（Issue #654）
         return TryOnPageState(
             phase = phase,
             record = TryOnRemoteRecord(

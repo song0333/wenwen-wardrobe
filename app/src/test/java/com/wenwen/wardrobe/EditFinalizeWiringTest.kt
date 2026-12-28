@@ -294,14 +294,12 @@ class EditFinalizeWiringTest {
     }
 
     @Test fun hostTryOnFinalizeConfirmAndCorrect() {
+        // Issue #654：试穿页去掉就穿这套，定版旅程从定版页进入。
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                WenwenApp(initialEntry = WenwenNavEntry(WenwenRoute.TryOn))
+                WenwenApp(initialEntry = WenwenNavEntry(WenwenRoute.Finalize, outfitId = "demo-1"))
             }
         }
-        // 推荐管线异步发射会重建试穿节点，触摸点击可能落空；
-        // 等当前节点可用后用语义 OnClick 触发（见 helper 说明）。
-        clickEnabledSemantics("就穿这套")
         // 21 定版看到完整搭配清单五件。等页面到达再断言，
         // 不靠时序碰运气。
         waitForText("定版确认")
@@ -519,12 +517,12 @@ class EditFinalizeWiringTest {
     }
 
     private fun launchFinalize(dark: Boolean) {
+        // Issue #654：试穿页去掉就穿这套，定版证据从定版页进入。
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = dark) {
-                WenwenApp(initialEntry = WenwenNavEntry(WenwenRoute.TryOn))
+                WenwenApp(initialEntry = WenwenNavEntry(WenwenRoute.Finalize, outfitId = "demo-1"))
             }
         }
-        clickEnabledSemantics("就穿这套")
         waitForText("定版确认")
         composeRule.onNodeWithText("定版确认").assertExists()
     }
