@@ -1,0 +1,109 @@
+name: 出问题了
+description: 哪里不好用、显示不对、点了没反应，写在这里
+title: "[问题] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先选严重程度，拿不准就选阻断级，定位后再降级并写明理由。
+        阻断级：主闭环走不通、装不上或更新不了、配置导入不了、数据丢失、备份恢复失败、照片或隐私风险、崩溃卡死、误触出错误结果且不能撤销、没有她自己能做的绕行办法。
+        边缘级：其余全部，如文案、间距、图标、动效观感，或有她自己能做的绕行办法。
+        隐私、数据丢失、备份恢复失败永远是阻断级，不因有绕行办法降级。
+  - type: dropdown
+    id: severity
+    attributes:
+      label: 严重程度
+      description: 必填。阻断级对应标签 severity:blocking，边缘级对应标签 severity:edge，协调线按此打标签。
+      options:
+        - 阻断级
+        - 边缘级
+    validations:
+      required: true
+  - type: dropdown
+    id: workaround
+    attributes:
+      label: 有没有绕行办法
+      description: 必填。绕行办法指不修这个问题、换个做法还能不能完成原来的事。
+      options:
+        - 没有绕行办法
+        - 有，但她自己做不到
+        - 有，她自己能做
+        - 还不清楚
+    validations:
+      required: true
+  - type: dropdown
+    id: affected
+    attributes:
+      label: 影响谁
+      description: 必填。是否挡住文文酱真实使用，是排队顺序的依据之一。
+      options:
+        - 文文酱
+        - 用户验收
+        - 两者
+    validations:
+      required: true
+  - type: dropdown
+    id: reproducibility
+    attributes:
+      label: 复现稳定性
+      description: 必填。低概率问题不与每次必现的问题同等占队首，协调线结合此项裁决顺序。
+      options:
+        - 每次都出现
+        - 有时出现
+        - 只出现过一次
+        - 还不清楚
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: 发生了什么
+      description: 用日常话说。
+      placeholder: 例：点「换一套」之后页面一直转圈
+    validations:
+      required: true
+  - type: dropdown
+    id: page
+    attributes:
+      label: 在哪个页面
+      options:
+        - 今日
+        - 洗牌
+        - 衣橱
+        - 类别详情
+        - 单品详情
+        - 搭配
+        - 试穿
+        - 心动搭配
+        - 录入
+        - 设置
+        - 装不上或更新不了
+        - 配置导入
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎么出现的
+      description: 一步一行写点过什么；记不清也可以写大概。
+      placeholder: |
+        1.
+        2.
+        3.
+  - type: textarea
+    id: expected
+    attributes:
+      label: 本来应该是什么样
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: 截图或录屏
+      description: 有就贴，没有也没关系。
+  - type: input
+    id: device
+    attributes:
+      label: 手机和版本
+      description: 手机型号、系统版本、App 版本（设置页能看到）、亮色还是暗色，知道多少写多少。
+      placeholder: 例：一加 Ace 2 Pro / Android 13 / v0.1.0-test.48 / 亮色
