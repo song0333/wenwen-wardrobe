@@ -1365,6 +1365,8 @@ object WenwenTokens {
         val maskSparkleSize: Dp = 28.dp // 生成中蒙版星光图标（Issue #654）
         val maskBlurRadius: Dp = 24.dp // 大图模糊延展垫底半径（Issue #654）
         val swapButtonHeight: Dp = 48.dp // 换一套全宽次级按钮高（Issue #654）
+        val swapBorderWidth: Dp = 1.dp // 换一套按钮描边（Issue #654）
+        const val maskBackdropScale: Float = 1.15f // 模糊延展垫底放大防露边（Issue #654）
         val displayBadgeSize: Dp = 32.dp
         val displayIconSize: Dp = 18.dp
         val tryOnItemCellHeight: Dp = 18.dp

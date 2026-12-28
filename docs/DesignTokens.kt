@@ -1359,8 +1359,14 @@ object WenwenTokens {
         val pageBottomPadding: Dp = 4.dp
         val headerSideMargin: Dp = 13.dp
         val headerIconButtonSize: Dp = 18.dp
-        val itemStripHeight: Dp = 82.dp // 底部单品条高（Issue #525）
-        val itemStripCellWidth: Dp = 60.dp // 单品条格宽，5 件在 335dp 内容区全露
+        val itemStripHeight: Dp = 108.dp // 底部单品条高：图加部位加名字两行（Issue #654）
+        val itemStripCellWidth: Dp = 76.dp // 单品条格宽，4 件在 335dp 内容区近满幅（Issue #654）
+        val maskIconSize: Dp = 56.dp // 生成中蒙版中央图片图标（Issue #654）
+        val maskSparkleSize: Dp = 28.dp // 生成中蒙版星光图标（Issue #654）
+        val maskBlurRadius: Dp = 24.dp // 大图模糊延展垫底半径（Issue #654）
+        val swapButtonHeight: Dp = 48.dp // 换一套全宽次级按钮高（Issue #654）
+        val swapBorderWidth: Dp = 1.dp // 换一套按钮描边（Issue #654）
+        const val maskBackdropScale: Float = 1.15f // 模糊延展垫底放大防露边（Issue #654）
         val displayBadgeSize: Dp = 32.dp
         val displayIconSize: Dp = 18.dp
         val tryOnItemCellHeight: Dp = 18.dp
@@ -1375,6 +1381,22 @@ object WenwenTokens {
         val statusIconSize: Dp = 18.dp
         val personPhotoPreviewDialogHeight: Dp = 320.dp
         val tryOnConsentContentMax: Dp = 420.dp
+    }
+
+    // 试穿生成中粉紫渐变蒙版（Issue #654，页面专属令牌随页面 PR）：
+    // 色值取自用户确认效果图采样（亮 #DCB5ED/#F2B4E9 一带、
+    // 暗 #866AB4/#C987B0 一带），大图高浓度、单品条约一半浓度
+    // 由调用点按 alphaScale 缩放，不编百分比进度。
+    object TryOnMask {
+        val lightStops: List<Color> = listOf(
+            Color(0xFFC4A6F2), Color(0xFFF2A9D8), Color(0xFFFBD3E8),
+        )
+        val darkStops: List<Color> = listOf(
+            Color(0xFF6E5AA8), Color(0xFF9A5FA8), Color(0xFFC47AA6),
+        )
+        const val displayAlpha: Float = 0.9f // 大图蒙版浓度
+        const val itemAlphaScale: Float = 0.45f // 单品条蒙版约一半浓度
+        val onMask: Color = Color(0xFFFFFFFF) // 蒙版上白图标与白字，亮暗同值
     }
 
     // Update 组件几何（Issue #491 第三波 E6，零差异同值承接）

@@ -297,7 +297,7 @@ class EditFinalizeWiringTest {
         // Issue #654：试穿页去掉就穿这套，定版旅程从定版页进入。
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
-                WenwenApp(initialEntry = WenwenNavEntry(WenwenRoute.Finalize))
+                WenwenApp(initialEntry = WenwenNavEntry(WenwenRoute.Finalize, outfitId = "demo-1"))
             }
         }
         // 21 定版看到完整搭配清单五件。等页面到达再断言，
@@ -520,7 +520,7 @@ class EditFinalizeWiringTest {
         // Issue #654：试穿页去掉就穿这套，定版证据从定版页进入。
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = dark) {
-                WenwenApp(initialEntry = WenwenNavEntry(WenwenRoute.Finalize))
+                WenwenApp(initialEntry = WenwenNavEntry(WenwenRoute.Finalize, outfitId = "demo-1"))
             }
         }
         waitForText("定版确认")

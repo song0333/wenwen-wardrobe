@@ -1480,7 +1480,10 @@ private fun TryOnDisplay(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
-                            .graphicsLayer { scaleX = 1.15f; scaleY = 1.15f }
+                            .graphicsLayer {
+                                scaleX = WenwenTokens.TryOn.maskBackdropScale
+                                scaleY = WenwenTokens.TryOn.maskBackdropScale
+                            }
                             .blur(WenwenTokens.TryOn.maskBlurRadius),
                     )
                     importedBitmap != null -> Image(
@@ -1488,7 +1491,10 @@ private fun TryOnDisplay(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
-                            .graphicsLayer { scaleX = 1.15f; scaleY = 1.15f }
+                            .graphicsLayer {
+                                scaleX = WenwenTokens.TryOn.maskBackdropScale
+                                scaleY = WenwenTokens.TryOn.maskBackdropScale
+                            }
                             .blur(WenwenTokens.TryOn.maskBlurRadius),
                     )
                     tryOnBitmap != null -> Image(
@@ -1496,7 +1502,10 @@ private fun TryOnDisplay(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
-                            .graphicsLayer { scaleX = 1.15f; scaleY = 1.15f }
+                            .graphicsLayer {
+                                scaleX = WenwenTokens.TryOn.maskBackdropScale
+                                scaleY = WenwenTokens.TryOn.maskBackdropScale
+                            }
                             .blur(WenwenTokens.TryOn.maskBlurRadius),
                     )
                 }
@@ -1616,7 +1625,10 @@ private fun TryOnDisplay(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
-                            .graphicsLayer { scaleX = 1.15f; scaleY = 1.15f }
+                            .graphicsLayer {
+                                scaleX = WenwenTokens.TryOn.maskBackdropScale
+                                scaleY = WenwenTokens.TryOn.maskBackdropScale
+                            }
                             .blur(WenwenTokens.TryOn.maskBlurRadius),
                     )
                     Image(
@@ -1791,7 +1803,7 @@ private fun SwapOutfitButton(
             .clip(WenwenTokens.Radius.capsule)
             .background(if (enabled) colors.surface else colors.surfaceMuted)
             .border(
-                width = 1.dp,
+                width = WenwenTokens.TryOn.swapBorderWidth,
                 color = colors.outlineStrong,
                 shape = WenwenTokens.Radius.capsule,
             )
