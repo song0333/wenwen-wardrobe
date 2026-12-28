@@ -9,8 +9,8 @@ cd "$(dirname "$0")/../.."
 export MAESTRO_CLI_NO_ANALYTICS=1
 mkdir -p e2e-report
 python3 e2e/qc/audit_qc.py || exit 1
-python3 e2e/qc/make_qc_package.py e2e-report/qc.wenwen-muse || exit 1
-adb push e2e-report/qc.wenwen-muse /sdcard/Download/qc.wenwen-muse || exit 1
+python3 e2e/qc/make_qc_package.py e2e-report/wenwen-qc54.wenwen-muse || exit 1
+adb push e2e-report/wenwen-qc54.wenwen-muse /sdcard/Download/wenwen-qc54.wenwen-muse || exit 1
 fail=0
 for flow in e2e/qc/flows/*.yaml; do
   name="$(basename "$flow" .yaml)"

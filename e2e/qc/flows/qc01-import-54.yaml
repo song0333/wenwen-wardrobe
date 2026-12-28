@@ -1,6 +1,6 @@
 # QC-01 录入（Issue #665）：54 件脱敏合成样本整圈导入，批量确认只入
 # 48 件可入库件，缺必填 3 件与待核对 3 件跳过明示，重复导入识别。
-# 前置：run-qc.sh 已把 qc.wenwen-muse 推到 Downloads；本条清数据，
+# 前置：run-qc.sh 已把 wenwen-qc54.wenwen-muse 推到 Downloads；本条清数据，
 # QC-02 至 QC-04 依赖这份 48 件衣橱，串行跑。清理：下次跑本条即重置。
 appId: com.wenwen.wardrobe
 ---
@@ -18,8 +18,8 @@ appId: com.wenwen.wardrobe
     optional: true
 - scrollUntilVisible:
     element:
-      text: "qc.wenwen-muse"
-- tapOn: "qc.wenwen-muse"
+      text: "wenwen-qc54.wenwen-muse"
+- tapOn: "wenwen-qc54.wenwen-muse"
 - waitForAnimationToEnd
 - assertVisible: "导入完成"
 - assertVisible: ".*进待确认 54 件，重复跳过 0 件.*"
@@ -44,8 +44,8 @@ appId: com.wenwen.wardrobe
     optional: true
 - scrollUntilVisible:
     element:
-      text: "qc.wenwen-muse"
-- tapOn: "qc.wenwen-muse"
+      text: "wenwen-qc54.wenwen-muse"
+- tapOn: "wenwen-qc54.wenwen-muse"
 - waitForAnimationToEnd
 - assertVisible: "这个标签包已经导入过了"
 - tapOn: "知道了"

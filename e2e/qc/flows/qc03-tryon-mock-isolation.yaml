@@ -5,6 +5,7 @@
 # 逐条转自动化；本条守卫的是隔离与失败出口。前置：QC-01 已入库。
 appId: com.wenwen.wardrobe
 ---
+- stopApp
 - launchApp
 - tapOn: "搭配"
 - tapOn: "试穿这套"

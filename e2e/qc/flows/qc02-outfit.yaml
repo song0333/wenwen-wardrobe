@@ -3,6 +3,7 @@
 # 本旅程的页面落点断言共同守卫。前置：QC-01 已入库 48 件。
 appId: com.wenwen.wardrobe
 ---
+- stopApp
 - launchApp
 - tapOn: "搭配"
 - assertVisible: "心动"

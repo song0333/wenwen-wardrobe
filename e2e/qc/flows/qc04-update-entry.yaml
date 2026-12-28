@@ -5,6 +5,7 @@
 # 安装完成，安装步明标真机步骤，不在此假报。前置：QC-01 已入库。
 appId: com.wenwen.wardrobe
 ---
+- stopApp
 - launchApp
 - tapOn: "设置"
 - scrollUntilVisible:
