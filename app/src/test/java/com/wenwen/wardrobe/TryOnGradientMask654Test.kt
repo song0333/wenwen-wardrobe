@@ -12,7 +12,6 @@ import com.wenwen.wardrobe.ui.tryon.tryOnStatusZoneModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -134,7 +133,7 @@ class TryOnGradientMask654UiTest {
         .createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     @org.junit.Test fun generatingMaskLocksEverythingExceptCancel() {
-        val start = System.currentTimeMillis() - 62_000L
+        val start = System.currentTimeMillis() - 61_500L
         composeRule.setContent {
             com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme(darkTheme = false) {
                 com.wenwen.wardrobe.ui.tryon.TryOnScreen(
@@ -157,7 +156,7 @@ class TryOnGradientMask654UiTest {
             }
         }
         composeRule.onNodeWithText("生成中").assertExists()
-        composeRule.onNodeWithText("1:02").assertExists()
+        composeRule.onNodeWithText("1:01").assertExists()
         composeRule.onNodeWithText("取消").assertExists()
         composeRule.onNodeWithContentDescription("换一套搭配")
             .assertIsNotEnabled()
