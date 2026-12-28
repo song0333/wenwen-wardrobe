@@ -66,6 +66,11 @@ eq("reg-unknown-id-warns",
 eq("reg-section-no-id-warns",
    len(m.audit_regression("## 回归守卫\n- 守卫用例：某测试", code, known_ids=known)), 1)
 eq("reg-docs-only-no-warn", m.audit_regression("正文", docs, known_ids=known), [])
+tpl = (Path(__file__).parent.parent / ".github" / "pull_request_template.md").read_text(encoding="utf-8")
+eq("reg-actual-template-warns", len(m.audit_regression(tpl, code, known_ids=known)), 1)
+eq("reg-unknown-id-with-placeholder-exempt-warns",
+   len(m.audit_regression("## 回归守卫\n- 清单编号：R-99（或：不涉及行为回归，原因：）",
+                          code, known_ids=known)), 1)
 r = m.audit_pr(H, anchor(), code, known_ids=known)
 eq("reg-warn-not-blocked", (r[0], len(m.audit_pr.last_warnings)), (True, 1))
 print("FAILURES:", fails) if fails else print("all compliance-audit self-tests PASS")

@@ -152,9 +152,13 @@ def audit_regression(body, changed, known_ids=None):
         return ["缺「回归守卫」段：修 Bug 请写清单编号 R-xx 加守卫用例，"
                 "或在该段写「不涉及行为回归」豁免（#662，只提醒不拦）"]
     section = sec.group(1)
-    if "不涉及行为回归" in section:
-        return []
     ids = {"R-" + n for n in REGRESSION_ID_RE.findall(section)}
+    if not ids:
+        # 豁免须是填了原因的实写行；模板占位（含 <编号> 或空原因）不算
+        for line in section.splitlines():
+            if ("不涉及行为回归" in line and "<" not in line
+                    and re.search(r"不涉及行为回归[，,:：]\s*[^\s）)]", line)):
+                return []
     if not ids:
         return ["「回归守卫」段缺清单编号 R-xx 或「不涉及行为回归」豁免"
                 "（#662，只提醒不拦）"]
