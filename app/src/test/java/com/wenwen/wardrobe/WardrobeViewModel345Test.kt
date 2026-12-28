@@ -16,6 +16,7 @@ import com.wenwen.wardrobe.ui.wardrobe.WardrobeEntry
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeFilter
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeParamFilter
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeSavedState
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeSearchGestureState
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeSearchIntent
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeSearchScrub
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeSort
@@ -420,5 +421,41 @@ class WardrobeViewModel345Test {
         )
         assertSame(controller, viewModel.controller)
         assertEquals(2, viewModel.controller.totalCount)
+    }
+
+    @Test
+    fun restoredSearchGestureSeedsTargetManualAndIntent() {
+        // Issue #656：恢复手势优先于注入初值，显示进度与目标
+        // 同值种子化，首帧即恢复态不播动画。
+        val collapsed = WardrobeViewModel(
+            initialSearchCollapsed = false,
+            entries = emptyList(),
+            initialSearchGesture = WardrobeSearchGestureState(
+                targetProgress = 1f,
+                manualExpanded = false,
+                intent = WardrobeSearchIntent.USER_COLLAPSED,
+            ),
+        )
+        assertEquals(1f, collapsed.searchTargetProgress, 0f)
+        assertEquals(1f, collapsed.collapseProgress, 0f)
+        assertFalse(collapsed.manualSearchExpanded)
+        assertEquals(
+            WardrobeSearchIntent.USER_COLLAPSED, collapsed.searchIntent,
+        )
+        val manual = WardrobeViewModel(
+            initialSearchCollapsed = true,
+            entries = emptyList(),
+            initialSearchGesture = WardrobeSearchGestureState(
+                targetProgress = 0f,
+                manualExpanded = true,
+                intent = WardrobeSearchIntent.USER_EXPANDED,
+            ),
+        )
+        assertEquals(0f, manual.searchTargetProgress, 0f)
+        assertEquals(0f, manual.collapseProgress, 0f)
+        assertTrue(manual.manualSearchExpanded)
+        assertEquals(
+            WardrobeSearchIntent.USER_EXPANDED, manual.searchIntent,
+        )
     }
 }

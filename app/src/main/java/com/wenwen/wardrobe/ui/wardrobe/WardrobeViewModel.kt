@@ -13,7 +13,8 @@ import com.wenwen.wardrobe.domain.model.TagParamField
  * 口径与已落地 #343/#344/#346 一致：普通状态持有类加 mutableStateOf，
  * 不继承 AndroidX ViewModel、不引入 StateFlow/viewModelScope/
  * SavedStateHandle，仍由 WardrobeScreen 无 key remember 持有，
- * 初值只认创建时的 initialSearchCollapsed 与 entries，与拆分前一致。
+ * 初值认创建时的 initialSearchCollapsed 与 entries；有保存态恢复的
+ * 搜索手势（Issue #656）时手势初值优先，首帧目标即恢复值不播动画。
  *
  * VM 持有运行时搜索/筛选状态与状态转换逻辑；Screen 持有需要经过
  * Compose SaveableStateRegistry 保存的宿主状态及 UI 副作用。已应用的
@@ -21,8 +22,11 @@ import com.wenwen.wardrobe.domain.model.TagParamField
  * consumedFilterSeq 一起继续由 rememberSaveable 保存（切 Tab、进详情
  * 返回、进程被杀恢复，滚动锚点单独保存防采样连带重组），不进本类；
  * 本类方法算出下一份保存态与排序，Screen 写回 saveable 委托并执行
- * 回顶等副作用。进程恢复后本类重建，Screen 每轮用恢复出的保存态、
- * 排序与条目同步 controller，与拆分前逐轮派生一致。搜索弹簧、
+ * 回顶等副作用。搜索手势状态（目标进度、手动展开、意图）由 Screen
+ * 独立 rememberSaveable 持有并采样写回（Issue #656），重建时作初值
+ * 种子化本类与弹簧 Animatable。进程恢复后本类重建，Screen 每轮用
+ * 恢复出的保存态、排序与条目同步 controller，与拆分前逐轮派生一致。
+ * 搜索弹簧、
  * 焦点请求器、网格状态与长按预览状态不属搜索筛选，仍在 Screen。
  */
 class WardrobeViewModel(
@@ -30,7 +34,17 @@ class WardrobeViewModel(
     entries: List<WardrobeEntry>,
     /** 只有截图注入中间帧进度时非空（Issue #549），生产恒 null。 */
     initialSearchProgress: Float? = null,
+    /**
+     * 保存态恢复的搜索手势（Issue #656）：非空时目标进度、手动展开
+     * 与意图全认它，initialSearchCollapsed/initialSearchProgress 只在
+     * 从未保存过时作初值。显示进度与目标同值种子化，首帧不播动画。
+     */
+    initialSearchGesture: WardrobeSearchGestureState? = null,
 ) {
+    private val initialTargetProgress: Float =
+        initialSearchGesture?.targetProgress?.coerceIn(0f, 1f)
+            ?: initialSearchProgress?.coerceIn(0f, 1f)
+            ?: if (initialSearchCollapsed) 1f else 0f
 
     /** 筛选派生控制器，保存态是唯一真源，Screen 每轮按它同步。 */
     val controller = WardrobeController(entries)
@@ -51,31 +65,31 @@ class WardrobeViewModel(
     }
 
     // 搜索胶囊完整版（Issue #255）：目标进度由网格真实位置驱动，
-    // 显示进度经临界阻尼弹簧跟随；状态只在本页，不进保存态。
-    var searchTargetProgress by mutableFloatStateOf(
-        initialSearchProgress?.coerceIn(0f, 1f)
-            ?: if (initialSearchCollapsed) 1f else 0f,
-    )
+    // 显示进度经临界阻尼弹簧跟随；手势状态由 Screen 保存态采样
+    // 写回（Issue #656），重建原样恢复。
+    var searchTargetProgress by mutableFloatStateOf(initialTargetProgress)
 
     /**
      * 显示进度 State（Issue #544）：页面主体不读值，标题槽宽、
      * 搜索行高与网格间距在 layout 阶段读，飞行壳小子树读，
      * 逐帧不连带整页重组。写入只走 Screen 的 Animatable 收集器。
      */
-    private val collapseProgressMutable = mutableFloatStateOf(
-        initialSearchProgress?.coerceIn(0f, 1f)
-            ?: if (initialSearchCollapsed) 1f else 0f,
-    )
+    private val collapseProgressMutable =
+        mutableFloatStateOf(initialTargetProgress)
     val collapseProgressState: State<Float> = collapseProgressMutable
     var collapseProgress by collapseProgressMutable
 
-    /** 点图标深处原地展开标记，下滑擦洗收回后清除。 */
-    var manualSearchExpanded by mutableStateOf(false)
+    /** 点图标深处原地展开标记，下滑擦洗收回后清除；恢复值种子化。 */
+    var manualSearchExpanded by mutableStateOf(
+        initialSearchGesture?.manualExpanded ?: false,
+    )
     var searchFocused by mutableStateOf(false)
     var pendingSearchFocus by mutableStateOf(false)
 
-    /** 搜索收展意图（Issue #544），转移纯函数在 WardrobeModels。 */
-    var searchIntent by mutableStateOf(WardrobeSearchIntent.NONE)
+    /** 搜索收展意图（Issue #544），转移纯函数在 WardrobeModels；恢复值种子化。 */
+    var searchIntent by mutableStateOf(
+        initialSearchGesture?.intent ?: WardrobeSearchIntent.NONE,
+    )
 
     /**
      * 甩动继承的弹簧初速度（进度/秒，Issue #544）：松手吸附时在

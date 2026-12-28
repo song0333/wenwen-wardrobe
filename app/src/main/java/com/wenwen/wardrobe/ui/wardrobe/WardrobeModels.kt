@@ -785,6 +785,55 @@ data class WardrobeSearchGestureState(
 )
 
 /**
+ * 搜索手势保存态持有者（Issue #656）：普通对象不进快照状态，
+ * 页面 snapshotFlow 采样写入不触发重组，保存时 Saver 才读最新值，
+ * 与滚动锚点单独保存同一口径。gesture 为空表示从未保存过，
+ * 页面回退 Preview/截图注入初值；有恢复值时恢复值优先。
+ */
+class WardrobeSearchGestureHolder(
+    var gesture: WardrobeSearchGestureState? = null,
+)
+
+/**
+ * 搜索手势 Saver（Issue #656）：目标进度、手动展开、意图转字符串
+ * 列表进 Bundle。恢复数据损坏回空持有者（页面用注入初值），
+ * 未知意图只丢意图保留进度与手动展开，不猜测恢复。
+ */
+val WardrobeSearchGestureSaver: Saver<WardrobeSearchGestureHolder, Any> =
+    listSaver(
+        save = { holder ->
+            holder.gesture?.let { gesture ->
+                listOf(
+                    gesture.targetProgress.toString(),
+                    gesture.manualExpanded.toString(),
+                    gesture.intent.name,
+                )
+            } ?: emptyList()
+        },
+        restore = { saved ->
+            val gesture = if (saved.size == 3) {
+                val progress = saved[0].toFloatOrNull()
+                    ?.takeIf { it.isFinite() }
+                val manual = saved[1].toBooleanStrictOrNull()
+                if (progress != null && manual != null) {
+                    WardrobeSearchGestureState(
+                        targetProgress = progress.coerceIn(0f, 1f),
+                        manualExpanded = manual,
+                        intent = WardrobeSearchIntent.entries
+                            .firstOrNull { it.name == saved[2] }
+                            ?: WardrobeSearchIntent.NONE,
+                    )
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+            WardrobeSearchGestureHolder(gesture)
+        },
+    )
+
+/**
  * 擦洗结果落到手势状态（Issue #544）：实际消费收起方向是手动
  * 收起，取消待到顶展开，保留手动收起；消费展开方向是手动展开
  * 进行中，清意图；未消费不改意图。

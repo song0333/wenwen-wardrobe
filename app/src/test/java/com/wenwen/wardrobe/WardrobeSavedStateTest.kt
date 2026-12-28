@@ -31,6 +31,10 @@ import com.wenwen.wardrobe.ui.wardrobe.WardrobeSavedStateSaver
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScrollAnchor
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScrollAnchorSaver
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeSearchGestureHolder
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeSearchGestureSaver
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeSearchGestureState
+import com.wenwen.wardrobe.ui.wardrobe.WardrobeSearchIntent
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeUiState
 import com.wenwen.wardrobe.ui.wardrobe.captureWardrobeScrollAnchor
 import com.wenwen.wardrobe.ui.wardrobe.demoWardrobeEntries
@@ -104,6 +108,52 @@ class WardrobeSavedStateTest {
         }
         val anchorRestored = WardrobeScrollAnchorSaver.restore(anchorList!!)
         assertEquals(anchor, anchorRestored)
+    }
+
+    @Test
+    fun searchGestureSaverRoundTripsAndDropsCorruption() {
+        // Issue #656：目标进度、手动展开、意图整份往返；
+        // 从未保存过是空列表，恢复回空持有者认注入初值。
+        val gesture = WardrobeSearchGestureState(
+            targetProgress = 0f,
+            manualExpanded = true,
+            intent = WardrobeSearchIntent.USER_EXPANDED,
+        )
+        val savedList = with(saverScope) {
+            with(WardrobeSearchGestureSaver) {
+                save(WardrobeSearchGestureHolder(gesture))
+            }
+        }
+        assertEquals(
+            gesture,
+            WardrobeSearchGestureSaver.restore(savedList!!)?.gesture,
+        )
+        val emptyList = with(saverScope) {
+            with(WardrobeSearchGestureSaver) {
+                save(WardrobeSearchGestureHolder())
+            }
+        }
+        assertEquals(emptyList<String>(), emptyList)
+        assertNull(
+            WardrobeSearchGestureSaver.restore(emptyList!!)?.gesture,
+        )
+        // 损坏数据回空不崩；未知意图只丢意图，进度夹回合法区间。
+        assertNull(
+            WardrobeSearchGestureSaver
+                .restore(listOf("x", "true", "NONE"))?.gesture,
+        )
+        assertNull(
+            WardrobeSearchGestureSaver
+                .restore(listOf("1.0", "yes", "NONE"))?.gesture,
+        )
+        assertEquals(
+            WardrobeSearchGestureState(
+                1f, false, WardrobeSearchIntent.NONE,
+            ),
+            WardrobeSearchGestureSaver
+                .restore(listOf("2.5", "false", "NO_SUCH_INTENT"))
+                ?.gesture,
+        )
     }
 
     @Test
