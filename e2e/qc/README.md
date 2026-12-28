@@ -25,7 +25,7 @@ Maestro 旅程，非必需检查先行攒稳定性，不替代真机验收 #467�
 | QC-01 | flows/qc01-import-54.yaml | 清数据起跑；重跑即重置 | 54 件导入、批量只入 48、跳过 3+3 明示、衣橱 48 件、重复导入识别 | 录入规模 |
 | QC-02 | flows/qc02-outfit.yaml | 依赖 QC-01 的 48 件 | 四槽齐全、心动切换落点、今日洗牌整套 | R-05 |
 | QC-03 | flows/qc03-tryon-mock-isolation.yaml | 依赖 QC-01；未配置队列 | mock 硬隔离：不回退真实路径、诚实失败出口、不假装生成中 | R-03 |
-| QC-04 | flows/qc04-update-entry.yaml | 依赖 QC-01；不触真实渠道 | 更新入口与当前版本可见、返回落点；不点检查更新 | R-01 |
+| QC-04 | flows/qc04-update-entry.yaml | 依赖 QC-01；不触真实渠道 | 设置页更新分组、当前版本与检查更新入口可见；绝不点按入口 | R-01 |
 
 串行跑：`bash e2e/qc/run-qc.sh`（审计、生成、推送、四旅程，
 JUnit 落 e2e-report/qc-*.xml）。CI 在 e2e-nightly 非必需 job 内
