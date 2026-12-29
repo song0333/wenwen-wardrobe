@@ -267,7 +267,7 @@ class SettingsDetailScreenTest {
             .performClick()
         composeRule.onNodeWithText("备份于 2026-12-17 21:03", substring = true)
             .assertIsDisplayed()
-        composeRule.onNodeWithText("先预览冲突，逐项选择，不整包覆盖：").assertIsDisplayed()
+        composeRule.onNodeWithText("有冲突，逐项选择保留哪一份：").assertIsDisplayed()
         composeRule.onNodeWithText("米白针织开衫").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("覆盖恢复").performScrollTo().performClick()
         composeRule.onNodeWithText("覆盖会清掉本机现在的 2 件单品", substring = true)
@@ -309,7 +309,7 @@ class SettingsDetailScreenTest {
         }
         composeRule.onNodeWithContentDescription("存储占用，照片 128 MB · 旧副本可清理")
             .performClick()
-        composeRule.onNodeWithText("只能清理每日快照", substring = true)
+        composeRule.onNodeWithText("只能清理旧副本", substring = true)
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("清理旧副本").performScrollTo().performClick()
         composeRule.onNodeWithText("快照 0 MB", substring = true).assertIsDisplayed()
@@ -328,7 +328,7 @@ class SettingsDetailScreenTest {
             }
         }
         composeRule.onNodeWithText("主题外观").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("暗色，暖近黑 · 蜜桃药丸").performClick()
+        composeRule.onNodeWithContentDescription("暗色，深色背景").performClick()
         assertEquals(AppearanceMode.Dark, saved?.appearance)
         composeRule.onNodeWithContentDescription("减少动效，跟随系统").performClick()
         assertEquals(true, saved?.reduceMotionManual)
