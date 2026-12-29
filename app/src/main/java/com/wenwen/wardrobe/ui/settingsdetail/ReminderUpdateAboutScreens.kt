@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
+import com.wenwen.wardrobe.ui.notice.ForwardTopNoticeAuto
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
 /**
@@ -263,6 +264,8 @@ fun UpdateSettingsScreen(
                 else -> "点下方按钮检查更新"
             },
         )
+        // 备用源切换提示走顶部浮层，不占行（Issue #675 删更新源行后保留）。
+        ForwardTopNoticeAuto(state.updateSourceNotice)
         SettingsRowGap()
         // Issue #230 用户真机反馈：检查更新只保留底部主按钮，不再重复选项行。
         // Issue #400 方案 A：日志全文进二级页独立滚动，本页只留入口，
