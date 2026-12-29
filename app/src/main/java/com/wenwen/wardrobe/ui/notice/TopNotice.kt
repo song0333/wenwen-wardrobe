@@ -579,8 +579,7 @@ private fun NoticeCapsule(
                     .semantics {
                         contentDescription =
                             item.actionContentDescription ?: item.actionLabel.orEmpty()
-                    }
-                    .padding(horizontal = WenwenTokens.TopNotice.actionPaddingH),
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
