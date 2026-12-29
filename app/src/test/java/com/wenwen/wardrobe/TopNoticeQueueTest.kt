@@ -126,4 +126,26 @@ class TopNoticeQueueTest {
         assertNull(q.progress)
         assertFalse(q.cancelProgress())
     }
+
+    @Test fun finishProgressQueuesBehindErrorInsteadOfOverwriting() {
+        val q = TopNoticeQueue()
+        q.showProgress("导入中")
+        q.show("保存没成功", TopNoticeKind.ERROR)
+        assertTrue(q.finishProgress("已添加 12 件"))
+        assertNull(q.progress)
+        assertEquals("保存没成功", q.current?.text)
+        q.dismiss(q.current!!.seq)
+        assertEquals("已添加 12 件", q.current?.text)
+        assertEquals(TopNoticeKind.SUCCESS, q.current?.kind)
+    }
+
+    @Test fun finishProgressMorphsOverOrdinaryNotice() {
+        val q = TopNoticeQueue()
+        q.showProgress("导入中")
+        val seq = q.progress!!.seq
+        q.show("已收藏")
+        assertTrue(q.finishProgress("已添加 12 件", actionLabel = "查看") {})
+        assertEquals(seq, q.current?.seq)
+        assertEquals("已添加 12 件", q.current?.text)
+    }
 }

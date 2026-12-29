@@ -193,13 +193,21 @@ class TopNoticeQueue {
         if (text.isBlank() || kind == TopNoticeKind.PROGRESS) return false
         val cur = progress ?: return show(text, kind, actionLabel, actionContentDescription, onAction)
         progress = null
-        current = cur.copy(
+        val morphed = cur.copy(
             text = text,
             kind = kind,
             actionLabel = actionLabel,
             onAction = onAction,
             actionContentDescription = actionContentDescription,
         )
+        val showing = current
+        if (showing != null && showing.priority >= morphed.priority) {
+            // 次槽正显示错误或带动作通知：完成通知排队等它结束，
+            // 不覆盖高优先级条目（codex 终审 P1，错误优先不变）。
+            queued = morphed
+        } else {
+            current = morphed
+        }
         return true
     }
 
