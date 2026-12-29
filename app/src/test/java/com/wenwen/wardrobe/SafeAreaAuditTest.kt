@@ -53,13 +53,11 @@ class SafeAreaAuditTest {
         "flowimport/PendingConfirmScreen.kt" to "flowimport/PendingConfirmScreen.kt",
         "flowselector/ItemSelectorScreen.kt" to "flowselector/ItemSelectorScreen.kt",
         "wardrobe/WardrobeScreen.kt" to "wardrobe/WardrobeScreen.kt",
-        "settingsdetail/ReminderUpdateAboutScreens.kt" to
-            "settingsdetail/SettingsDetailCommon.kt",
         // 底部弹层例外：Material3 ModalBottomSheet 自带 inset 管理
         "tagparams/TagParamsComponents.kt" to "tagparams/TagParamsComponents.kt",
-        // 队列配置弹窗由 29 隐私页脚手架承载，键盘避让走 SettingsDetailCommon
+        // 队列配置弹窗由试穿设置页脚手架承载，键盘避让走 SettingsDetailCommon
         "tryon/TryOnSemiAutoUi.kt" to "settingsdetail/SettingsDetailCommon.kt",
-        // 输码弹窗同由 29 隐私页脚手架承载（Issue #645 片 2）
+        // 输码弹窗同由试穿设置页脚手架承载（Issue #645 片 2）
         "tryon/TryOnConfigImportUi.kt" to "settingsdetail/SettingsDetailCommon.kt",
     )
 

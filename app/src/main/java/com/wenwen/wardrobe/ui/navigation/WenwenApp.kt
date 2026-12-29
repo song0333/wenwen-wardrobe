@@ -152,7 +152,6 @@ import com.wenwen.wardrobe.ui.settingsdetail.BackupPhase
 import com.wenwen.wardrobe.ui.settingsdetail.BackupSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.ClearAllStep
 import com.wenwen.wardrobe.ui.settingsdetail.ConflictChoice
-import com.wenwen.wardrobe.ui.settingsdetail.FeedbackStore
 import com.wenwen.wardrobe.ui.settingsdetail.NotificationPermission
 import com.wenwen.wardrobe.ui.settingsdetail.NotificationSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.PrivacySettingsScreen
@@ -2753,7 +2752,7 @@ fun WenwenApp(
                 notifyUpdateAvailable = settingsPrefs.getBoolean("notify-update", true),
                 notifyBackup = settingsPrefs.getBoolean("notify-backup", false),
                 versionName = UpdateInstaller.currentVersion(context).first,
-                channelLabel = "${updateChannel.label} · 点按切换",
+                channelLabel = updateChannel.label,
                 updateSourceConfig = updateSourceConfig,
                 changelogSummary = cachedNotes(updateChannel)?.let {
                     UpdateNotes.summary(it.releaseNotes)
@@ -3053,42 +3052,6 @@ fun WenwenApp(
             }
         }
     }
-    /** 切换更新源：忙碌拒绝不改偏好；空闲才持久化并清旧清单与成功源。 */
-    fun changeUpdateSource(config: UpdateSourceConfig) {
-        val phase = settingsDetailState.updatePhase
-        if (phase is UpdatePhase.Checking || phase is UpdatePhase.Downloading ||
-            phase is UpdatePhase.Verifying || phase is UpdatePhase.InstallPendingAuth ||
-            phase is UpdatePhase.InstallSystemConfirm
-        ) {
-            settingsDetailState = settingsDetailState.copy(
-                updateSourceNotice = "更新进行中，暂不能切换更新源",
-            )
-            return
-        }
-        val normalized = try {
-            config.normalized()
-        } catch (error: IllegalArgumentException) {
-            settingsDetailState = settingsDetailState.copy(
-                updateSourceNotice = error.message ?: "更新源配置无效",
-            )
-            return
-        }
-        checkGeneration++
-        downloadGeneration++
-        checkJob?.cancel()
-        downloadJob?.cancel()
-        updateSourceConfig = normalized
-        updatePrefs.edit().putString("source", normalized.encode()).apply()
-        updateManifest = null
-        updateSuccessSource = null
-        updatePromptManifest = null
-        updateApk = null
-        settingsDetailState = settingsDetailState.copy(
-            updateSourceConfig = normalized,
-            updateSourceNotice = null,
-            updatePhase = UpdatePhase.NotChecked(),
-        )
-    }
     // 启动自动检查一次（Issue #157）；只在生产入口开启，
     // 截图测试与 Preview 不碰网络。失败静默，有新版才弹窗。
     LaunchedEffect(autoCheckUpdate) {
@@ -3285,41 +3248,6 @@ fun WenwenApp(
         }
         downloadUpdate()
     }
-    fun toggleUpdateChannel() {
-        val phase = settingsDetailState.updatePhase
-        if (phase is UpdatePhase.Checking || phase is UpdatePhase.Downloading ||
-            phase is UpdatePhase.Verifying || phase is UpdatePhase.InstallPendingAuth ||
-            phase is UpdatePhase.InstallSystemConfirm
-        ) {
-            return
-        }
-        val next = if (updateChannel == UpdateChannel.Stable) {
-            UpdateChannel.Test
-        } else {
-            UpdateChannel.Stable
-        }
-        checkGeneration++
-        downloadGeneration++
-        checkJob?.cancel()
-        downloadJob?.cancel()
-        updateChannel = next
-        updatePrefs.edit().putString("channel", next.id).apply()
-        updateManifest = null
-        updateSuccessSource = null
-        updatePromptManifest = null
-        updateApk = null
-        settingsDetailState = settingsDetailState.copy(
-            channelLabel = "${next.label} · 点按切换",
-            updateSourceNotice = null,
-            updatePhase = UpdatePhase.NotChecked(),
-            changelogSummary = cachedNotes(next)?.let { UpdateNotes.summary(it.releaseNotes) },
-            changelogFull = cachedNotes(next)?.releaseNotes,
-            changelogVersion = cachedNotes(next)?.versionName,
-            changelogCachedLabel = null,
-        )
-    }
-
-
     // ---- 23-29 真执行接线（Issue #88 线 B）：备份/恢复/存储/隐私/提醒 ----
     fun settingsDateLabel(millis: Long): String =
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(millis))
@@ -6480,8 +6408,6 @@ fun WenwenApp(
                             )
                         }
                     },
-                    onChannelChange = ::toggleUpdateChannel,
-                    onUpdateSourceChange = ::changeUpdateSource,
                     onOpenChangelog = {
                         navigator.navigate(WenwenRoute.UpdateChangelog)
                     },
@@ -6503,22 +6429,6 @@ fun WenwenApp(
                     },
                     initialState = settingsDetailState,
                     onStateChange = ::applySettingsDetail,
-                    // 反馈真接线（Issue #239）：追加写 app 私有目录，
-                    // 不假装发送；写失败明示可重试，输入保留在页面。
-                    onSubmitFeedback = { text ->
-                        try {
-                            FeedbackStore(
-                                java.io.File(context.filesDir, "feedback"),
-                            ).record(
-                                text = text,
-                                versionName = settingsDetailState.versionName,
-                                nowMillis = System.currentTimeMillis(),
-                            )
-                            SettingsOperationResult.COMPLETED
-                        } catch (error: Exception) {
-                            SettingsOperationResult.FAILED
-                        }
-                    },
                 )
             } else if (route == WenwenRoute.BackupSettings) {
                 BackupSettingsScreen(

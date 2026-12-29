@@ -2,17 +2,14 @@ package com.wenwen.wardrobe.ui.settingsdetail
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,14 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.notice.ForwardTopNoticeAuto
-import com.wenwen.wardrobe.update.UpdateSourceConfig
-import com.wenwen.wardrobe.update.UpdateSourceKind
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 
 /**
@@ -188,14 +182,9 @@ fun UpdateSettingsScreen(
     /** 取消下载的执行入口；取消后迟到的进度回填会被控制器拒绝。 */
     onCancelDownload: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
-    /** 渠道切换由接线方持久化并回填 channelLabel；忙碌时接线方拒绝切换。 */
-    onChannelChange: () -> Unit = {},
-    /** 更新源保存由接线方持久化；忙碌时接线方拒绝并回填提示。 */
-    onUpdateSourceChange: (UpdateSourceConfig) -> Unit = {},
     /** 更新日志入口进二级页（Issue #400 方案 A），本页不再展开全文。 */
     onOpenChangelog: () -> Unit = {},
 ) {
-    var pickingSource by remember { mutableStateOf(false) }
     // 取消下载后，旧任务迟到的 Downloading 回填不得覆盖取消结果；
     // 再次发起下载时清除守卫。
     var cancelledVersion by remember { mutableStateOf<String?>(null) }
@@ -263,31 +252,19 @@ fun UpdateSettingsScreen(
             }
         },
     ) {
-        SettingsCardRow(
-            title = "当前版本",
-            description = when (phase) {
-                is UpdatePhase.UpToDate -> "$versionText · 已是最新 · 上次检查 ${phase.lastCheckedLabel}"
-                is UpdatePhase.Available -> "$versionText · 有新版 ${phase.newVersion} · 上次检查 ${phase.lastCheckedLabel}"
-                is UpdatePhase.NotChecked -> "$versionText · 尚未检查"
-                else -> versionText
+        // 版本在副标题，检查状态一行说清，不再单独成行（Issue #675）。
+        SettingsStatusText(
+            when (phase) {
+                is UpdatePhase.UpToDate -> "已是最新 · 上次检查 ${phase.lastCheckedLabel}"
+                is UpdatePhase.Available -> "有新版 ${phase.newVersion} · 上次检查 ${phase.lastCheckedLabel}"
+                is UpdatePhase.NotChecked -> "尚未检查"
+                is UpdatePhase.Checking -> "正在检查…"
+                is UpdatePhase.Downloading -> "正在下载 ${phase.newVersion}…"
+                is UpdatePhase.Verifying -> "正在校验…"
+                else -> "点下方按钮检查更新"
             },
-            showChevron = true,
-            onClick = { startCheck() },
         )
-        SettingsRowGap()
-        SettingsCardRow(
-            title = "更新渠道",
-            description = state.channelLabel.ifBlank { "暂无渠道信息" },
-            showChevron = true,
-            onClick = onChannelChange,
-        )
-        SettingsRowGap()
-        SettingsCardRow(
-            title = "更新源",
-            description = updateSourceLabel(state.updateSourceConfig),
-            showChevron = true,
-            onClick = { pickingSource = true },
-        )
+        // 备用源切换提示走顶部浮层，不占行（Issue #675 删更新源行后保留）。
         ForwardTopNoticeAuto(state.updateSourceNotice)
         SettingsRowGap()
         // Issue #230 用户真机反馈：检查更新只保留底部主按钮，不再重复选项行。
@@ -323,16 +300,6 @@ fun UpdateSettingsScreen(
             else -> Unit
         }
         SettingsFootnote("下载校验失败保留旧版，可重试；安装需系统确认。")
-    }
-    if (pickingSource) {
-        UpdateSourceDialog(
-            current = state.updateSourceConfig,
-            onCancel = { pickingSource = false },
-            onConfirm = { config ->
-                pickingSource = false
-                onUpdateSourceChange(config)
-            },
-        )
     }
 }
 
@@ -375,132 +342,15 @@ fun UpdateChangelogScreen(
     }
 }
 
-/** 更新源行说明：自定义只显示域名，不展示完整前缀路径。 */
-internal fun updateSourceLabel(config: UpdateSourceConfig): String = when (config.kind) {
-    UpdateSourceKind.Primary -> "主源 · 点按切换"
-    UpdateSourceKind.Github -> "GitHub · 点按切换"
-    UpdateSourceKind.Custom -> {
-        val host = config.customPrefix
-            ?.substringAfter("://")?.substringBefore('/') ?: ""
-        "自定义 $host · 点按切换"
-    }
-}
-
-/**
- * 更新源三选弹窗（Issue #184）：单选行 48dp，自定义前缀保存前校验，
- * 无效显示原因且保存不可用，旧配置不提前写入。
- */
-@Composable
-private fun UpdateSourceDialog(
-    current: UpdateSourceConfig,
-    onCancel: () -> Unit,
-    onConfirm: (UpdateSourceConfig) -> Unit,
-) {
-    var picked by remember { mutableStateOf(current.kind) }
-    var prefix by remember { mutableStateOf(current.customPrefix.orEmpty()) }
-    val candidate = UpdateSourceConfig(picked, prefix.ifBlank { null })
-    val error = if (picked == UpdateSourceKind.Custom) {
-        runCatching { candidate.normalized() }.exceptionOrNull()?.message
-    } else {
-        null
-    }
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text("更新源") },
-        text = {
-            Column {
-                listOf(
-                    UpdateSourceKind.Primary to "主源（不开代理优先）",
-                    UpdateSourceKind.Github to "GitHub 直连",
-                    UpdateSourceKind.Custom to "自定义反代前缀",
-                ).forEach { (kind, label) ->
-                    Row(
-                        Modifier.fillMaxWidth().height(WenwenTokens.Size.touchLarge)
-                            .selectable(
-                                selected = picked == kind,
-                                role = Role.RadioButton,
-                            ) { picked = kind }
-                            .semantics {
-                                contentDescription = "更新源选项 $label"
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            if (picked == kind) "●" else "○",
-                            style = WenwenTokens.Typography.body,
-                            color = LocalWenwenColors.current.accentStrong,
-                        )
-                        Spacer(Modifier.width(WenwenTokens.Spacing.looseGap))
-                        Text(label, style = WenwenTokens.Typography.body)
-                    }
-                }
-                if (picked == UpdateSourceKind.Custom) {
-                    val colors = LocalWenwenColors.current
-                    Box(
-                        Modifier.fillMaxWidth().clip(WenwenTokens.Radius.cardSmall)
-                            .background(colors.surface).padding(WenwenTokens.Spacing.contentGap),
-                    ) {
-                        if (prefix.isEmpty()) {
-                            Text(
-                                "https://example.com/prefix",
-                                style = WenwenTokens.Typography.caption,
-                                color = colors.textSecondary,
-                            )
-                        }
-                        BasicTextField(
-                            value = prefix,
-                            onValueChange = { prefix = it },
-                            singleLine = true,
-                            textStyle = WenwenTokens.Typography.caption.copy(color = colors.textPrimary),
-                            cursorBrush = SolidColor(colors.accentStrong),
-                            modifier = Modifier.fillMaxWidth()
-                                .semantics { contentDescription = "自定义更新源前缀" },
-                        )
-                    }
-                    error?.let {
-                        Spacer(Modifier.height(WenwenTokens.Spacing.inlineGap))
-                        Text(
-                            it,
-                            style = WenwenTokens.Typography.caption,
-                            color = colors.accent,
-                        )
-                    }
-                }
-                Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
-                Text(
-                    "更新清单和安装包本身公开；主源站长可见访问 IP 与升级时间，" +
-                        "域名可公开解析。安装仍校验签名、哈希、包名与证书，" +
-                        "校验失败不会安装；主源不可用时自动切 GitHub。",
-                    style = WenwenTokens.Typography.caption,
-                    color = LocalWenwenColors.current.textSecondary,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = error == null,
-                onClick = { onConfirm(candidate.normalized()) },
-            ) { Text("保存") }
-        },
-        dismissButton = {
-            TextButton(onClick = onCancel) { Text("取消") }
-        },
-    )
-}
-
 @Composable
 fun AboutSettingsScreen(
     onBack: () -> Unit,
     initialState: SettingsDetailState = SettingsDetailState(),
     onStateChange: (SettingsDetailState) -> Unit = {},
-    /** 结果写入状态呈现；异步完成经 initialState.feedbackResult 回填。 */
-    onSubmitFeedback: (String) -> SettingsOperationResult =
-        { SettingsOperationResult.NOT_WIRED },
 ) {
     val binding = rememberSettingsDetailBinding(initialState, onStateChange)
     val state = binding.state
     var expanded by remember { mutableStateOf<String?>(null) }
-    var feedback by remember { mutableStateOf("") }
     val versionText = state.versionName.ifBlank { "暂无版本信息" }
     fun toggle(key: String) {
         expanded = if (expanded == key) null else key
@@ -513,25 +363,7 @@ fun AboutSettingsScreen(
         SettingsCardRow(
             title = "版本",
             description = versionText,
-            showChevron = true,
-            onClick = { toggle("version") },
         )
-        if (expanded == "version") {
-            SettingsStatusText(
-                "完整版本号 $versionText，渠道 ${state.channelLabel.ifBlank { "暂无" }}。" +
-                    "无账号、无登录，数据默认只存本机。",
-            )
-        }
-        SettingsRowGap()
-        SettingsCardRow(
-            title = "设计与规范",
-            description = "十五页加二级流程设计包",
-            showChevron = true,
-            onClick = { toggle("design") },
-        )
-        if (expanded == "design") {
-            SettingsStatusText("十五页加 16–29 二级流程，361x800 亮暗设计包为视觉真源。")
-        }
         SettingsRowGap()
         SettingsCardRow(
             title = "开源许可",
@@ -555,71 +387,6 @@ fun AboutSettingsScreen(
                 SettingsSmallButton("查看许可全文", onClick = {
                     uriHandler.openUri("https://www.apache.org/licenses/LICENSE-2.0")
                 })
-            }
-        }
-        SettingsRowGap()
-        SettingsCardRow(
-            title = "反馈",
-            description = "告诉我们哪里不好用，记录在本机",
-            showChevron = true,
-            onClick = { toggle("feedback") },
-        )
-        if (expanded == "feedback") {
-            Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
-            val colors = LocalWenwenColors.current
-            Box(
-                Modifier.fillMaxWidth().clip(WenwenTokens.Radius.cardSmall)
-                    .background(colors.surface)
-                    .padding(WenwenTokens.Spacing.contentGap),
-            ) {
-                if (feedback.isEmpty()) {
-                    Text(
-                        "写下哪里不好用…",
-                        style = WenwenTokens.Typography.caption,
-                        color = colors.textSecondary,
-                    )
-                }
-                BasicTextField(
-                    value = feedback,
-                    onValueChange = {
-                        feedback = it
-                        // 编辑新内容后旧结果不再代表当前反馈。
-                        if (state.feedbackResult != SettingsOperationResult.IDLE) {
-                            binding.apply(
-                                state.copy(
-                                    feedbackResult = SettingsOperationResult.IDLE,
-                                ),
-                            )
-                        }
-                    },
-                    textStyle = WenwenTokens.Typography.caption.copy(color = colors.textPrimary),
-                    cursorBrush = SolidColor(colors.accentStrong),
-                    modifier = Modifier.fillMaxWidth().height(WenwenTokens.Settings.feedbackInputHeight)
-                        .semantics { contentDescription = "反馈内容" },
-                )
-            }
-            Row {
-                SettingsSmallButton(
-                    text = "发送反馈",
-                    enabled = feedback.isNotBlank(),
-                    filled = true,
-                    onClick = {
-                        binding.apply(
-                            state.copy(feedbackResult = onSubmitFeedback(feedback)),
-                        )
-                    },
-                )
-            }
-            when (state.feedbackResult) {
-                SettingsOperationResult.COMPLETED ->
-                    ForwardTopNoticeAuto("反馈已记录在本机，谢谢。")
-                SettingsOperationResult.IN_PROGRESS ->
-                    SettingsStatusText("反馈发送中…")
-                SettingsOperationResult.FAILED ->
-                    ForwardTopNoticeAuto("反馈没记录上，可重试。")
-                SettingsOperationResult.NOT_WIRED ->
-                    SettingsStatusText("反馈入口未接线，尚未发送。")
-                SettingsOperationResult.IDLE -> Unit
             }
         }
         SettingsFootnote("朋友本人使用，数据默认只存本机。")

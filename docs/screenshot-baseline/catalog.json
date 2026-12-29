@@ -2,10 +2,28 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 220,
+  "expectedImageCount": 224,
   "coreGateCount": 70,
   "note": "高风险 core-gate 64 张名单来自 Issue #387 准备评论 7903966086（现有 61 + 补欠 3）；分组按核心路径；origin 相对 sourceBaseSha。",
   "images": [
+    {
+      "path": "app/src/test/screenshots/about-settings-dark.png",
+      "producer": "ScreenshotTest.aboutSettingsDark",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#675 片2）：更新/关于页删假功能后补基准"
+    },
+    {
+      "path": "app/src/test/screenshots/about-settings-light.png",
+      "producer": "ScreenshotTest.aboutSettingsLight",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#675 片2）：更新/关于页删假功能后补基准"
+    },
     {
       "path": "app/src/test/screenshots/add-drawer-dark.png",
       "producer": "ScreenshotTest.addDrawerDark",
@@ -1764,6 +1782,24 @@
       ],
       "origin": "existing",
       "correction": "冻结纠正：差 29369px（10.2%），弹窗文案换行已变 light 未更新；升级刷新（#388）：差136287px（47.19%），旧图遮罩透明黑(0,0,0,82)，新图合成亮角点(69,69,69)，卡片区不变，接受不改令牌"
+    },
+    {
+      "path": "app/src/test/screenshots/update-settings-dark.png",
+      "producer": "ScreenshotTest.updateSettingsDark",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#675 片2）：更新/关于页删假功能后补基准"
+    },
+    {
+      "path": "app/src/test/screenshots/update-settings-light.png",
+      "producer": "ScreenshotTest.updateSettingsLight",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#675 片2）：更新/关于页删假功能后补基准"
     },
     {
       "path": "app/src/test/screenshots/wardrobe-badge-dark.png",

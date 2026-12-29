@@ -112,12 +112,15 @@ import com.wenwen.wardrobe.data.tryon.TryOnPageState
 import com.wenwen.wardrobe.data.tryon.TryOnRemoteRecord
 import com.wenwen.wardrobe.data.tryon.TryOnRemoteState
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAutoStore
+import com.wenwen.wardrobe.ui.settingsdetail.AboutSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.BackupSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.PrivacySettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.SettingsDetailState
 import com.wenwen.wardrobe.ui.settingsdetail.ThemeSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.TryOnSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.UpdateChangelogScreen
+import com.wenwen.wardrobe.ui.settingsdetail.UpdateSettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.demoSettingsDetailState
 import com.wenwen.wardrobe.ui.settingsdetail.UpdatePhase
 import com.wenwen.wardrobe.ui.tryon.TryOnConsentScreenshotContent
 import com.wenwen.wardrobe.ui.tryon.TryOnNotificationAskScreenshotContent
@@ -3172,6 +3175,43 @@ MyOutfitsShot(
                 )
             }
         }
+    }
+
+    // 应用更新与关于页（Issue #675 片2 删假功能后补基准）：361x800 亮暗。
+    @Test fun updateSettingsLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                UpdateSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+            }
+        }
+        capture("src/test/screenshots/update-settings-light.png")
+    }
+
+    @Test fun updateSettingsDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                UpdateSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+            }
+        }
+        capture("src/test/screenshots/update-settings-dark.png")
+    }
+
+    @Test fun aboutSettingsLight() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = false) {
+                AboutSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+            }
+        }
+        capture("src/test/screenshots/about-settings-light.png")
+    }
+
+    @Test fun aboutSettingsDark() {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = true) {
+                AboutSettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
+            }
+        }
+        capture("src/test/screenshots/about-settings-dark.png")
     }
 
     @Test fun updateChangelogLight() {

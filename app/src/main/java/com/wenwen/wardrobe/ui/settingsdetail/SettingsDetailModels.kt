@@ -23,7 +23,7 @@ import com.wenwen.wardrobe.update.UpdateSourceConfig
 enum class NotificationPermission { UNKNOWN, GRANTED, DENIED }
 
 /**
- * 导出/反馈等执行结果。完成与失败都经状态回填呈现，
+ * 导出等执行结果。完成与失败都经状态回填呈现，
  * 未接线与进行中分开，不把未执行写成成功。
  */
 enum class SettingsOperationResult { IDLE, IN_PROGRESS, COMPLETED, FAILED, NOT_WIRED }
@@ -152,7 +152,6 @@ data class SettingsDetailState(
     val reduceMotionSystem: Boolean = false,
     // 29 隐私与数据
     val exportResult: SettingsOperationResult = SettingsOperationResult.IDLE,
-    val feedbackResult: SettingsOperationResult = SettingsOperationResult.IDLE,
     val clearAllStep: ClearAllStep = ClearAllStep.IDLE,
     /** 清空全部的失败/部分完成提示；成功走 clearAllStep DONE。 */
     val clearAllMessage: String? = null,
