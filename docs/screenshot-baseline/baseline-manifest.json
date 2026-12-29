@@ -32,7 +32,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#675 片2）：更新/关于页删假功能后补基准",
-      "sha256": "235c70487b4962e2bbe2d98f0467e85bbef7593a24dc330a8742a66b61b88ab6",
+      "sha256": "6fc64d5492b046c6cebfcc5e2866d93cadf672f9655d6e0c846082a2f568def2",
       "width": 361,
       "height": 800
     },
@@ -44,7 +44,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#675 片2）：更新/关于页删假功能后补基准",
-      "sha256": "c188b364c51dc14ff71eca45895a5d9b5aad4529e87dd4c6ddc421696270f119",
+      "sha256": "9c7f0eb8508ab46705e6141597d82ff1655af37f156754c63354ee42c75ce09a",
       "width": 361,
       "height": 800
     },
@@ -1189,7 +1189,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "预期变更（#645 片3）：已配置卡新增扫码导入入口，复录仅此对、未配置对与新增扫码对变化",
-      "sha256": "35f58030d7f14361aa07caeb94dc887de994f1c887eb8758912620b41835d5cd",
+      "sha256": "e8880438838e90c9823b4db4d5c95224ecd425092d35d6f77d93d891a6721622",
       "width": 361,
       "height": 800
     },
@@ -1201,7 +1201,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "预期变更（#645 片3）：已配置卡新增扫码导入入口，复录仅此对、未配置对与新增扫码对变化",
-      "sha256": "0c60b2158c4dc8b48691767ec8a044efffa329ae12974770052a6da79f22a8ec",
+      "sha256": "f0401327fddc8889c278ec8f4b198c746315a3762007449986f95b514b5b4e11",
       "width": 361,
       "height": 800
     },
@@ -1213,7 +1213,7 @@
       "riskTags": [],
       "origin": "new-645",
       "fixture": "TryOnQrScanScreenshotContent failure=null",
-      "sha256": "bf3e723ab204192b333e21b9a3fc79a87a3ae7b20ffb3cd52c433ef6b68f2395",
+      "sha256": "72167f57f0b1ff09affc535cb9d2a3efc6c026039b1ee43368e8491dabc2eb72",
       "width": 361,
       "height": 800
     },
@@ -1249,7 +1249,7 @@
       "riskTags": [],
       "origin": "new-645",
       "fixture": "TryOnQrScanScreenshotContent failure=null",
-      "sha256": "a423564d896a065f66016eb0ee0b8496be10d2bb4263c86c7424ea832c3186a2",
+      "sha256": "6d1806a6714f8c8a10f5dafd997f37b69e314de2cf7502360e8f96721bc5a085",
       "width": 361,
       "height": 800
     },
@@ -1261,7 +1261,7 @@
       "riskTags": [],
       "origin": "new-645",
       "fixture": "TryOnShortCodeScreenshotContent fake code 12345678",
-      "sha256": "f069dcc58ef1c6a805aa8d7e23186bd78bd7a84f16a69db260306d4081af5ce8",
+      "sha256": "97f2c5cfc448b748bb47e084103816813622769c9371f995238aa3e031997b2e",
       "width": 361,
       "height": 800
     },
@@ -1297,7 +1297,7 @@
       "riskTags": [],
       "origin": "new-645",
       "fixture": "TryOnShortCodeScreenshotContent fake code 12345678",
-      "sha256": "0f1fa9e210301d151e8e8aa349852954c2ceac6f39869e4ef8b46d73e40edc1d",
+      "sha256": "3739ca144d093a4735324bacdc823f9f03bae443dcc121a0c7eece4e854a8279",
       "width": 361,
       "height": 800
     },
@@ -1542,7 +1542,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差372px（0.13%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "7ff481faf3627548c6a7ba32736dc18b29d65264a7accea8a6edb62fbebae87b",
+      "sha256": "0f52a3045796e9b874be901c49bb7da7794693faa31d5984249ab4dcf881b3e4",
       "width": 361,
       "height": 800
     },
@@ -1556,7 +1556,7 @@
         "typography"
       ],
       "origin": "existing",
-      "sha256": "819072dcd436d98c151dd0f3a204a4628fc08c29bde827f922600dfd845c4690",
+      "sha256": "6d8066dd0754a47dc31c747c5f0741424e0b8ca361c101c1071b5b0793f599e7",
       "width": 361,
       "height": 800
     },
@@ -1570,7 +1570,7 @@
       ],
       "origin": "newly-added",
       "fixture": "contentFontScalePercent=80",
-      "sha256": "78b83ea5d50c33fc488652ee5b7cdd6414a8014473e3db9d52f1782586771829",
+      "sha256": "c6e50e80ffe75d011dbd5c67179fb4acdb338d131bec80fff4f6bb79387f1496",
       "width": 361,
       "height": 800
     },
@@ -1585,7 +1585,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差372px（0.13%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "0c36da94b3c4d90cd3a13d2179d9bae27aa989af16d3d60b06a9fb2bb761a90a",
+      "sha256": "f83202a7855bca34815e20f82b0fd6e9a575dcd84c7238f946b9e74420f6b315",
       "width": 361,
       "height": 800
     },
@@ -1599,7 +1599,7 @@
         "typography"
       ],
       "origin": "existing",
-      "sha256": "0ab0aaa5c062d32ad755ece305b885306e3eb329307db561a12d0b470e36fd3a",
+      "sha256": "3bdfe3dc70acf5ae040586dfd051cb473d060e8a9105b50568bfa81db0b7661b",
       "width": 361,
       "height": 800
     },
@@ -1613,7 +1613,7 @@
       ],
       "origin": "newly-added",
       "fixture": "contentFontScalePercent=80",
-      "sha256": "d5a4723e3c5f85feb1f3913fe03baecb76f9c4c4bc15c173b339d2e960179762",
+      "sha256": "a781f9848fc7606e98748f694596944b498f92a2f444470be837766c7985de75",
       "width": 361,
       "height": 800
     },
@@ -2289,7 +2289,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "预期变更（#675 片1）：试穿设置从隐私页拆出独立成页，基准改名复录",
-      "sha256": "6afe42f4b731a61822b919a09ddb8fcb5a4d25e7bd032fb28041608435aa2ac3",
+      "sha256": "3dbbb0066f47fb43dbcba059cc4ab46c07d4a8707cf18881b71ff3fabe5b0e41",
       "width": 361,
       "height": 800
     },
@@ -2301,7 +2301,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "预期变更（#675 片1）：试穿设置从隐私页拆出独立成页，基准改名复录",
-      "sha256": "53c9f9ec31526a0faab2f824769bb65d6b68e131ec1ed285cba0257d73ca5659",
+      "sha256": "f0fe86fd71b924a4c904be8dc06e65686cbbed587cc48302490ca8053474c761",
       "width": 361,
       "height": 800
     },
@@ -2367,7 +2367,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#675 片2）：更新/关于页删假功能后补基准",
-      "sha256": "645af5adb539f81c3843ad17310001e3af8134d798a0d17ae1df853ec9eb56e6",
+      "sha256": "0df3a61e9a9682644cbad1367922f5d51fcd8f7ea3a2cd6428a0e2bb5c874ef3",
       "width": 361,
       "height": 800
     },
@@ -2379,7 +2379,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#675 片2）：更新/关于页删假功能后补基准",
-      "sha256": "8fb45c0de368b67d017992afc353e9dda58534c4a2c604074c904375ef430fee",
+      "sha256": "96a140203343be229f7138a57e23bb26f48c2323a55d1878264ad3a5f5c3410d",
       "width": 361,
       "height": 800
     },
