@@ -741,7 +741,7 @@ class TryOnSemiAutoController(
         }
         if (!config().isConfigured) {
             return Outcome.Failed(
-                "试穿队列还没配置好，照片没有发出去。到隐私与数据里导入配置文件或手动填写，" +
+                "试穿队列还没配置好，照片没有发出去。到试穿设置里导入配置文件或手动填写，" +
                     "也可以改走手动转发",
             )
         }
@@ -751,7 +751,7 @@ class TryOnSemiAutoController(
             TryOnConfigImport.ConfigFreshness.EXPIRED
         ) {
             return Outcome.Failed(
-                "试穿配置已过期，照片没有发出去。请到隐私与数据里导入新配置文件，" +
+                "试穿配置已过期，照片没有发出去。请到试穿设置里导入新配置文件，" +
                     "或用手动转发",
             )
         }
@@ -1120,7 +1120,7 @@ class TryOnSemiAutoController(
         if (!granted.isSuccess) {
             return CacheResolution.Failed(
                 "队列服务没收下照片缓存同意（${granted.status}），照片还没发出去。" +
-                    "可以稍后重试，到隐私与数据里关掉照片缓存后每次上传，" +
+                    "可以稍后重试，到试穿设置里关掉照片缓存后每次上传，" +
                     "也可以改走手动转发",
             )
         }
@@ -1136,7 +1136,7 @@ class TryOnSemiAutoController(
         if (!check.isSuccess) {
             return CacheResolution.Failed(
                 "队列服务没收下照片缓存清单（${check.status}），照片还没发出去。" +
-                    "可以稍后重试，到隐私与数据里关掉照片缓存后每次上传，" +
+                    "可以稍后重试，到试穿设置里关掉照片缓存后每次上传，" +
                     "也可以改走手动转发",
             )
         }
@@ -1144,7 +1144,7 @@ class TryOnSemiAutoController(
         val parsed = TryOnSemiAuto.parseCacheCheck(check.body, sentIds)
             ?: return CacheResolution.Failed(
                 "队列服务回的照片缓存清单对不上，照片还没发出去。" +
-                    "可以稍后重试，到隐私与数据里关掉照片缓存后每次上传，" +
+                    "可以稍后重试，到试穿设置里关掉照片缓存后每次上传，" +
                     "也可以改走手动转发",
             )
         val (hits, missing) = parsed
@@ -1176,7 +1176,7 @@ class TryOnSemiAutoController(
                 }
                 return CacheResolution.Failed(
                     "照片缓存还没存好，这次请求还没发出去。可以稍后重试，" +
-                        "到隐私与数据里关掉照片缓存后每次上传，也可以改走手动转发",
+                        "到试穿设置里关掉照片缓存后每次上传，也可以改走手动转发",
                 )
             }
             val serverExpiry = TryOnSemiAuto.parseIsoMillis(uploaded.body, "expiresAt")
@@ -1318,7 +1318,7 @@ class TryOnSemiAutoController(
             return Outcome.Failed(
                 when (response.status) {
                     401, 403 -> "队列令牌不对或已失效，状态还没刷新成功。" +
-                        "到隐私与数据里检查令牌，请求还在队列里"
+                        "到试穿设置里检查令牌，请求还在队列里"
                     429 -> "查得太密了，稍等一会儿再刷新"
                     else -> "状态还没确认，稍后再刷新看请求还在不在队列里"
                 },

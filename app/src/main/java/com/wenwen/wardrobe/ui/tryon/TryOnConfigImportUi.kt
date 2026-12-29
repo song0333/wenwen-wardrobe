@@ -49,7 +49,7 @@ import java.time.format.DateTimeFormatter
 /**
  * 试穿队列配置卡与导入弹窗（Issue #402 四屏定版）：
  * 未配置、确认导入、已配置加连通性三步、导入失败。
- * 入口只在隐私与数据页；令牌只显尾号；同意单独处理不随导入。
+ * 入口只在试穿设置页；令牌只显尾号；同意单独处理不随导入。
  */
 @Composable
 fun TryOnQueueConfigCard(

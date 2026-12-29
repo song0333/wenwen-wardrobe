@@ -120,7 +120,7 @@ class SettingsDetailHostScreenTest {
         composeRule.onNodeWithContentDescription("返回").performClick()
     }
 
-    @Test fun allSevenSettingsEntriesOpenAndReturn() {
+    @Test fun allSettingsEntriesOpenAndReturn() {
         launchToSettings()
         openAndBack("每日搭配提醒", "每天最多一条，不催不愧疚")
         openAndBack("备份与恢复", "照片和记录都在本机", scroll = true)
@@ -129,5 +129,6 @@ class SettingsDetailHostScreenTest {
         openAndBack("主题外观", "贴底栏", scroll = true)
         openAndBack("通知", "更新可用", scroll = true)
         openAndBack("隐私与数据", "导出我的数据", scroll = true, markerScroll = true)
+        openAndBack("试穿设置", "上传知情同意", scroll = true, markerScroll = true)
     }
 }

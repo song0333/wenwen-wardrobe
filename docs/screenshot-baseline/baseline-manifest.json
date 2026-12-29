@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 222,
+  "expectedImageCount": 220,
   "coreGateCount": 70,
   "environment": {
     "sdk": 34,
@@ -1158,54 +1158,6 @@
       "height": 800
     },
     {
-      "path": "app/src/test/screenshots/privacy-analytics-dark.png",
-      "producer": "ScreenshotTest.privacyAnalyticsDark",
-      "group": "设置",
-      "theme": "dark",
-      "riskTags": [],
-      "origin": "new-156",
-      "fixture": "PrivacySettingsScreen analyticsLogger",
-      "sha256": "91c258c26b518fe31272cd8bc05cf71193aded8ab1639ddafcf4a1fb2f80235e",
-      "width": 361,
-      "height": 800
-    },
-    {
-      "path": "app/src/test/screenshots/privacy-analytics-light.png",
-      "producer": "ScreenshotTest.privacyAnalyticsLight",
-      "group": "设置",
-      "theme": "light",
-      "riskTags": [],
-      "origin": "new-156",
-      "fixture": "PrivacySettingsScreen analyticsLogger",
-      "sha256": "f69fe0a1bcf8979ac59d0f83197c3e16798636534485d08bedab88b20bb0fa31",
-      "width": 361,
-      "height": 800
-    },
-    {
-      "path": "app/src/test/screenshots/privacy-semi-auto-dark.png",
-      "producer": "ScreenshotTest.privacySemiAutoDark",
-      "group": "设置",
-      "theme": "dark",
-      "riskTags": [],
-      "origin": "existing",
-      "correction": "预期变更（#645 片3）：未配置卡新增扫码导入次级入口，复录仅此对、已配置对与新增扫码对变化",
-      "sha256": "faca30adab39453c9a4ee407c38c468d1500aba1cbd3d5c2cf852683d0cb41b5",
-      "width": 361,
-      "height": 800
-    },
-    {
-      "path": "app/src/test/screenshots/privacy-semi-auto-light.png",
-      "producer": "ScreenshotTest.privacySemiAutoLight",
-      "group": "设置",
-      "theme": "light",
-      "riskTags": [],
-      "origin": "existing",
-      "correction": "预期变更（#645 片3）：未配置卡新增扫码导入次级入口，复录仅此对、已配置对与新增扫码对变化",
-      "sha256": "e6b30434b12b834dd59eb831b1ccc0d05400cafdd240e043ecebbba53a935925",
-      "width": 361,
-      "height": 800
-    },
-    {
       "path": "app/src/test/screenshots/privacy-tryon-configured-dark.png",
       "producer": "ScreenshotTest.privacyTryOnConfiguredDark",
       "group": "设置",
@@ -1406,7 +1358,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "9d62bfc1b43675245a1dac736cc4ec6593f8f7ea4902942fe52ba83750ec632b",
+      "sha256": "951c52ac82900c0df8922fb27773c601742fdfaf20f10c278bf2d90ea10f4a6f",
       "width": 361,
       "height": 800
     },
@@ -1418,7 +1370,7 @@
       "riskTags": [],
       "origin": "existing",
       "correction": "冻结纠正：差 66px，light 过期",
-      "sha256": "ff19c73648f41e8315ad0bc854b2c94d66081d977f017c6ebc854fddbde1d427",
+      "sha256": "906886875bf01a84bd9ba90f70a4cc846a615bc6c81378b2978a9e7fb97bfc83",
       "width": 361,
       "height": 800
     },
@@ -2302,6 +2254,30 @@
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
       "sha256": "9240360fd31bc834892eee8a30acdf4474d48a664c8a8c817e8c156da13941c4",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-settings-dark.png",
+      "producer": "ScreenshotTest.tryOnSettingsDark",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "existing",
+      "correction": "预期变更（#675 片1）：试穿设置从隐私页拆出独立成页，基准改名复录",
+      "sha256": "6afe42f4b731a61822b919a09ddb8fcb5a4d25e7bd032fb28041608435aa2ac3",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/tryon-settings-light.png",
+      "producer": "ScreenshotTest.tryOnSettingsLight",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "existing",
+      "correction": "预期变更（#675 片1）：试穿设置从隐私页拆出独立成页，基准改名复录",
+      "sha256": "53c9f9ec31526a0faab2f824769bb65d6b68e131ec1ed285cba0257d73ca5659",
       "width": 361,
       "height": 800
     },

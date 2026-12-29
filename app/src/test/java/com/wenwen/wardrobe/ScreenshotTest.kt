@@ -116,6 +116,7 @@ import com.wenwen.wardrobe.ui.settingsdetail.BackupSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.PrivacySettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.SettingsDetailState
 import com.wenwen.wardrobe.ui.settingsdetail.ThemeSettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.TryOnSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.UpdateChangelogScreen
 import com.wenwen.wardrobe.ui.settingsdetail.UpdatePhase
 import com.wenwen.wardrobe.ui.tryon.TryOnConsentScreenshotContent
@@ -3353,43 +3354,15 @@ MyOutfitsShot(
         capture("src/test/screenshots/top-notice-progress-dark.png")
     }
 
-    // 隐私页半自动区（Issue #264）：未配置默认关闭，361x800 亮暗。
-    @Test fun privacySemiAutoLight() {
-        setPrivacySemiAuto(darkTheme = false)
-        capture("src/test/screenshots/privacy-semi-auto-light.png")
+    // 试穿设置页（Issue #675 从隐私页拆出）：未配置默认关闭，361x800 亮暗。
+    @Test fun tryOnSettingsLight() {
+        setTryOnSettings(darkTheme = false)
+        capture("src/test/screenshots/tryon-settings-light.png")
     }
 
-    @Test fun privacySemiAutoDark() {
-        setPrivacySemiAuto(darkTheme = true)
-        capture("src/test/screenshots/privacy-semi-auto-dark.png")
-    }
-
-    // 隐私页体验日志区（Issue #156 B）：默认关，361x800 亮暗。
-    @Test fun privacyAnalyticsLight() {
-        setPrivacyAnalytics(darkTheme = false)
-        capture("src/test/screenshots/privacy-analytics-light.png")
-    }
-
-    @Test fun privacyAnalyticsDark() {
-        setPrivacyAnalytics(darkTheme = true)
-        capture("src/test/screenshots/privacy-analytics-dark.png")
-    }
-
-    private fun setPrivacyAnalytics(darkTheme: Boolean) {
-        com.wenwen.wardrobe.data.analytics.AnalyticsPrefs.setEnabled(
-            androidx.test.core.app.ApplicationProvider.getApplicationContext(),
-            false,
-        )
-        val logger = com.wenwen.wardrobe.data.analytics.AnalyticsLogger(
-            context = androidx.test.core.app.ApplicationProvider
-                .getApplicationContext(),
-            appVersionCode = 1,
-        )
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = darkTheme) {
-                PrivacySettingsScreen(onBack = {}, analyticsLogger = logger)
-            }
-        }
+    @Test fun tryOnSettingsDark() {
+        setTryOnSettings(darkTheme = true)
+        capture("src/test/screenshots/tryon-settings-dark.png")
     }
 
     // 试穿配置已配置卡加连通性三步（Issue #402 四屏之三），361x800 亮暗。
@@ -3630,7 +3603,7 @@ MyOutfitsShot(
             .assertIsDisplayed()
     }
 
-    private fun setPrivacySemiAuto(darkTheme: Boolean) {
+    private fun setTryOnSettings(darkTheme: Boolean) {
         val filesDir = java.nio.file.Files.createTempDirectory("tryon-semi").toFile()
         val cipher = object : SecretCipher {
             override fun encrypt(plain: String): String = plain
@@ -3642,7 +3615,7 @@ MyOutfitsShot(
         )
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = darkTheme) {
-                PrivacySettingsScreen(onBack = {}, semiAuto = controller)
+                TryOnSettingsScreen(onBack = {}, semiAuto = controller)
             }
         }
     }

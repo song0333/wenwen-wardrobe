@@ -45,9 +45,7 @@ import com.wenwen.wardrobe.ui.flowimport.classifyCameraAccess
 import com.wenwen.wardrobe.ui.tryon.TryOnQrImageDecoder
 import com.wenwen.wardrobe.ui.tryon.TryOnQrScanDialog
 import java.io.File
-import com.wenwen.wardrobe.data.analytics.AnalyticsLogger
 import com.wenwen.wardrobe.ui.notice.ForwardTopNoticeAuto
-import com.wenwen.wardrobe.data.analytics.AnalyticsPrefs
 import com.wenwen.wardrobe.data.tryon.TryOnCacheScope
 import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
 import com.wenwen.wardrobe.data.tryon.TryOnPhotoPreparer
@@ -74,7 +72,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 26 备份与存储、27 主题外观、28 通知、29 隐私与数据。
+ * 26 备份与存储、27 主题外观、28 通知、29 隐私与数据、试穿设置。
  * 由 09 设置页进入；状态注入、变更即时回调保存。
  */
 
@@ -529,13 +527,6 @@ fun PrivacySettingsScreen(
     /** 异步清空，结果经 initialState.clearAllStep 回填。 */
     onClearAllData: () -> Unit = {},
     onBackupFirst: () -> Unit = {},
-    /**
-     * 半自动试穿队列（Issue #264）：宿主注入真控制器才显示配置、同意撤回
-     * 与人物照入口；不注入时页面与基准图不变，默认关闭不影响手动队列。
-     */
-    semiAuto: TryOnSemiAutoController? = null,
-    /** 本地埋点（Issue #156 B）：宿主注入才显示体验日志区。 */
-    analyticsLogger: AnalyticsLogger? = null,
 ) {
     val binding = rememberSettingsDetailBinding(initialState, onStateChange)
     val controller = binding.controller
@@ -560,26 +551,15 @@ fun PrivacySettingsScreen(
     ) {
         SettingsCardRow(
             title = "照片",
-            description = if (semiAuto == null) {
-                "只存本机，不上传"
-            } else {
-                "默认只存本机，同意后才上传试穿队列"
-            },
+            description = "只存本机，不上传",
             showChevron = true,
             onClick = { toggle("photo") },
         )
         if (expanded == "photo") {
             SettingsStatusText(
-                if (semiAuto == null) {
-                    "照片只存本机，不上传。"
-                } else {
-                    "照片默认只存本机。只有你同意并点上传时，人物照和选中单品照" +
-                        "才会压缩去掉位置信息后发到试穿队列；不同意就继续手动转发。"
-                },
+                "照片只存本机。试穿上传在「试穿设置」里单独同意，" +
+                    "同意前不会上传。",
             )
-        }
-        if (semiAuto != null) {
-            TryOnSemiAutoPrivacySection(semiAuto)
         }
         SettingsRowGap()
         SettingsCardRow(
@@ -596,10 +576,6 @@ fun PrivacySettingsScreen(
             SettingsOperationResult.NOT_WIRED ->
                 SettingsStatusText("导出入口未接线，尚未导出。")
             SettingsOperationResult.IDLE -> Unit
-        }
-        if (analyticsLogger != null) {
-            SettingsRowGap()
-            AnalyticsPrivacySection(analyticsLogger)
         }
         SettingsRowGap()
         SettingsCardRow(
@@ -687,7 +663,25 @@ fun PrivacySettingsScreen(
     }
 }
 
-/** 29 隐私页半自动队列区（Issue #264）：配置、同意状态与撤回、人物照选择删除。 */
+/**
+ * 试穿设置页（Issue #675）：从隐私页拆出独立成页。配置导入、上传
+ * 同意与撤回、人物照与单品照缓存、人物照选择删除，行为与拆分前一致。
+ */
+@Composable
+fun TryOnSettingsScreen(
+    onBack: () -> Unit,
+    semiAuto: TryOnSemiAutoController,
+) {
+    SettingsDetailScaffold(
+        title = "试穿设置",
+        subtitle = "上传同意与人物照",
+        onBack = onBack,
+    ) {
+        TryOnSemiAutoPrivacySection(semiAuto)
+    }
+}
+
+/** 试穿设置半自动区（Issue #264）：配置、同意状态与撤回、人物照选择删除。 */
 @Composable
 private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
     val context = LocalContext.current
@@ -1035,7 +1029,6 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             if (!result.allPassed) importFailure = result.failure
         }
     }
-    SettingsRowGap()
     TryOnQueueConfigCard(
         config = config,
         freshness = TryOnConfigImport.freshness(config, System.currentTimeMillis()),
@@ -1392,162 +1385,6 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                 }
             },
             onDismiss = { showConfig = false },
-        )
-    }
-}
-
-/**
- * 体验日志区（Issue #156 B）：默认关，首次开启先看说明确认；
- * 只记闭环动作枚举计数，不记照片名称搜索词；只存本机，
- * 导出经系统分享由本人决定去向，清除只删日志不改开关。
- */
-@Composable
-private fun AnalyticsPrivacySection(logger: AnalyticsLogger) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var expanded by remember { mutableStateOf(false) }
-    var enabled by remember { mutableStateOf(AnalyticsPrefs.isEnabled(context)) }
-    var count by remember { mutableStateOf(0) }
-    var confirmEnable by remember { mutableStateOf(false) }
-    var confirmClear by remember { mutableStateOf(false) }
-    var confirmExport by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(expanded, enabled) {
-        if (expanded) count = logger.count()
-    }
-    SettingsCardRow(
-        title = "体验日志",
-        description = if (enabled) "已开启，只存本机" else "默认关，只存本机",
-        showChevron = true,
-        onClick = { expanded = !expanded },
-    )
-    if (expanded) {
-        SettingsStatusText(
-            "只记录入、穿了、收藏这类动作，不记照片、衣服名称和搜索词。" +
-                "日志只存本机不上传，导出时由你自己分享。共 $count 条。",
-        )
-        SettingsCardRow(
-            title = if (enabled) "关闭体验日志" else "开启体验日志",
-            description = if (enabled) {
-                "关闭后立即停止记录，已有日志保留"
-            } else {
-                "开启前先看说明"
-            },
-            showChevron = true,
-            onClick = {
-                if (enabled) {
-                    AnalyticsPrefs.setEnabled(context, false)
-                    enabled = false
-                    status = "已关闭，已有日志保留，可单独清除"
-                } else {
-                    confirmEnable = true
-                }
-            },
-        )
-        SettingsCardRow(
-            title = "导出体验日志",
-            description = "JSON 文件，分享给谁由你决定",
-            showChevron = true,
-            onClick = { confirmExport = true },
-        )
-        if (confirmExport) {
-            AlertDialog(
-                onDismissRequest = { confirmExport = false },
-                title = { Text("导出体验日志？") },
-                text = {
-                    Text(
-                        "日志含试穿各阶段耗时与随机任务编号，不含照片、" +
-                            "衣服名称和搜索词。导出后分享给谁由你决定，" +
-                            "离开本机后无法撤回。",
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        confirmExport = false
-                        scope.launch {
-                            val json = withContext(Dispatchers.IO) {
-                                logger.exportJson()
-                            }
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "application/json"
-                                putExtra(Intent.EXTRA_TEXT, json)
-                                putExtra(
-                                    Intent.EXTRA_SUBJECT, "文文衣橱体验日志",
-                                )
-                            }
-                            context.startActivity(
-                                Intent.createChooser(intent, "导出体验日志"),
-                            )
-                        }
-                    }) { Text("同意导出") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirmExport = false }) {
-                        Text("不导出")
-                    }
-                },
-            )
-        }
-        SettingsCardRow(
-            title = "清除体验日志",
-            description = "只删日志，开关状态不变",
-            showChevron = true,
-            onClick = { confirmClear = true },
-        )
-        status?.let { SettingsStatusText(it) }
-    }
-    if (confirmEnable) {
-        AlertDialog(
-            onDismissRequest = { confirmEnable = false },
-            title = { Text("开启体验日志？") },
-            text = {
-                Text(
-                    "只记录录入、穿了、收藏这类动作的次数和结果，" +
-                        "不记录照片、衣服名称和搜索词。日志只存本机，" +
-                        "不上传；导出时由你自己分享，随时可以关闭和清除。",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmEnable = false
-                    AnalyticsPrefs.setEnabled(context, true)
-                    enabled = true
-                    status = "已开启，只存本机"
-                }) { Text("开启") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmEnable = false }) {
-                    Text("先不开")
-                }
-            },
-        )
-    }
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text("清除体验日志？") },
-            text = { Text("将删除全部体验日志，开关状态不变。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    scope.launch {
-                        val cleared = withContext(Dispatchers.IO) {
-                            logger.clear()
-                        }
-                        if (cleared) {
-                            count = 0
-                            status = "体验日志已清除"
-                        } else {
-                            status = "清除没成功，日志还在，可以再试一次"
-                        }
-                    }
-                }) { Text("清除") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) {
-                    Text("取消")
-                }
-            },
         )
     }
 }
