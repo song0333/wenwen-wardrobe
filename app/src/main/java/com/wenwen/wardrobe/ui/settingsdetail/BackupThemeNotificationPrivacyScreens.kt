@@ -72,7 +72,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 26 备份与存储、27 主题外观、28 通知、29 隐私与数据。
+ * 26 备份与存储、27 主题外观、28 通知、29 隐私与数据、试穿设置。
  * 由 09 设置页进入；状态注入、变更即时回调保存。
  */
 

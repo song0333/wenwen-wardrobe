@@ -18,7 +18,7 @@ package com.wenwen.wardrobe.data.tryon
  * - 等待时长按入队时间算「已等待约 X 分钟」，不做假百分比。
  */
 enum class TryOnPagePhase {
-    /** 还没配置队列地址或令牌：主按钮去隐私与数据配置，不建单。 */
+    /** 还没配置队列地址或令牌：主按钮去试穿设置配置，不建单。 */
     NOT_CONFIGURED,
 
     /** 导入配置已过期：主按钮更新配置，不发照片。 */
