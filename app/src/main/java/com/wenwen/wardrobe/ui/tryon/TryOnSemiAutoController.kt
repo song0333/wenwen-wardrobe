@@ -262,10 +262,10 @@ class TryOnSemiAutoController(
             val confirmed = flushPendingDeletesLocked(nowMillis)
             Outcome.Ok(
                 if (confirmed) {
-                    "人物照已更换，旧人物照的缓存标记已撤销，队列里的旧缓存已删除。"
+                    "人物照已更换，服务里保存的旧人物照已删除。"
                 } else {
-                    "人物照已更换，旧人物照的缓存标记已撤销；" +
-                        "队列里的旧缓存删除还没确认，下次刷新试穿队列会自动重试删除。"
+                    "人物照已更换；服务里保存的旧人物照删除还没确认，" +
+                        "下次打开试穿会自动重试删除。"
                 },
             )
         }
@@ -280,11 +280,11 @@ class TryOnSemiAutoController(
         val deleted = store.deletePersonPhoto()
         val confirmed = flushPendingDeletesLocked(nowMillis)
         when {
-            !deleted -> Outcome.Failed("人物照没删掉，再试一次。缓存标记已撤销，不会再用。")
-            confirmed -> Outcome.Ok("人物照已从本机删除，缓存标记已撤销，队列里的缓存已删除。")
+            !deleted -> Outcome.Failed("人物照没删掉，再试一次。保存已取消，不会再用。")
+            confirmed -> Outcome.Ok("人物照已从本机删除，服务里保存的也已删除。")
             else -> Outcome.Ok(
-                "人物照已从本机删除，缓存标记已撤销；队列里的缓存删除还没确认，" +
-                    "下次刷新试穿队列会自动重试删除。",
+                "人物照已从本机删除；服务里保存的删除还没确认，" +
+                    "下次打开试穿会自动重试删除。",
             )
         }
     }
@@ -303,8 +303,8 @@ class TryOnSemiAutoController(
         if (enabled) {
             if (!consent().isConsented) {
                 return@synchronized Outcome.Failed(
-                    "先同意上传照片，再打开${scope.label}缓存。没同意之前照片不会上传，" +
-                        "也可以继续手动转发。",
+                    "先同意上传照片，再打开保存${scope.label}。没同意之前照片不会上传，" +
+                        "也可以继续手动发送。",
                 )
             }
             val base = if (current.version == TryOnSemiAuto.CACHE_CONSENT_VERSION) {
@@ -321,8 +321,8 @@ class TryOnSemiAutoController(
             }
             markerStore.saveCacheConsent(next)
             Outcome.Ok(
-                "${scope.label}缓存已打开。不会现在上传，第一次试穿时只上传选中的" +
-                    "${scope.label}，之后只发标记。随时可以关掉。",
+                "保存${scope.label}已打开。不会现在上传，第一次试穿时只上传选中的" +
+                    "${scope.label}，之后不用重复上传。随时可以关掉。",
             )
         } else {
             val next = when (scope) {
@@ -340,11 +340,11 @@ class TryOnSemiAutoController(
             val confirmed = flushPendingDeletesLocked(nowMillis)
             Outcome.Ok(
                 if (confirmed) {
-                    "${scope.label}缓存已关掉，标记已撤销，队列里的缓存已删除。" +
-                        "之后试穿恢复每次上传照片，或改走手动转发。"
+                    "保存${scope.label}已关掉，服务里保存的已删除。" +
+                        "之后试穿每次都要上传照片，或改走手动发送。"
                 } else {
-                    "${scope.label}缓存已关掉，标记已撤销；队列里的缓存删除还没确认，" +
-                        "下次刷新试穿队列会自动重试删除。"
+                    "保存${scope.label}已关掉；服务里保存的删除还没确认，" +
+                        "下次打开试穿会自动重试删除。"
                 },
             )
         }
@@ -384,10 +384,10 @@ class TryOnSemiAutoController(
         val confirmed = flushPendingDeletesLocked(nowMillis)
         Outcome.Ok(
             if (confirmed) {
-                "试穿照片缓存已撤销并删除。"
+                "保存的试穿照片已删除。"
             } else {
-                "试穿照片缓存标记已撤销；队列里的缓存删除还没确认，" +
-                    "下次刷新试穿队列会自动重试删除。"
+                "保存的试穿照片删除还没确认，" +
+                    "下次打开试穿会自动重试删除。"
             },
         )
     }
