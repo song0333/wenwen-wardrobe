@@ -21,10 +21,11 @@ import org.junit.Test
 
 class NavigationTest {
 
-    @Test fun twentySixRoutesAndFourTabs() {
-        // 24 个页面加收藏/喜欢两个旧路由兼容别名（Issue #294），
+    @Test fun twentySevenRoutesAndFourTabs() {
+        // 25 个页面加收藏/喜欢两个旧路由兼容别名（Issue #294），
+        // 试穿设置独立成页新增一路由（Issue #675），
         // 锁定抽屉路由随长按锁定删除（Issue #536）
-        assertEquals(26, WenwenRoute.entries.size)
+        assertEquals(27, WenwenRoute.entries.size)
         assertEquals(
             listOf(
                 WenwenRoute.Today, WenwenRoute.Wardrobe,
@@ -54,7 +55,7 @@ class NavigationTest {
             WenwenRoute.UpdateChangelog,
             WenwenRoute.AboutSettings, WenwenRoute.BackupSettings,
             WenwenRoute.ThemeSettings, WenwenRoute.NotificationSettings,
-            WenwenRoute.PrivacySettings,
+            WenwenRoute.PrivacySettings, WenwenRoute.TryOnSettings,
         ).forEach { assertFalse("$it 不应带底栏", it.showsBottomBar) }
     }
 
