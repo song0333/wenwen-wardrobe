@@ -90,22 +90,15 @@ class SettingsDetailHostScreenTest {
         assertTrue(!prefs.getBoolean("reminder", true))
     }
 
-    @Test fun channelTogglePersists() {
-        val prefs = ApplicationProvider.getApplicationContext<Context>()
-            .getSharedPreferences("update-channel", Context.MODE_PRIVATE)
-        val before = prefs.getString("channel", "stable")
+    @Test fun updatePageHasNoChannelOrSourceRows() {
+        // 更新渠道与更新源删出界面（Issue #675）：后端配置保留，界面无入口。
         launchToSettings()
         composeRule.onNodeWithText("检查更新").performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.onNodeWithText("更新渠道").performClick()
-        val after = prefs.getString("channel", "stable")
-        assertTrue("渠道应切换并落盘：$before -> $after", before != after)
-        // 返回再进 24，渠道标签从偏好恢复
-        composeRule.onNodeWithContentDescription("返回").performClick()
-        composeRule.onNodeWithText("检查更新").performScrollTo()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        val label = if (after == "test") "测试版 · 点按切换" else "稳定版 · 点按切换"
-        composeRule.onNodeWithText(label).assertIsDisplayed()
+        composeRule.onNodeWithText("更新日志").assertIsDisplayed()
+        composeRule.onNodeWithText("更新渠道").assertDoesNotExist()
+        composeRule.onNodeWithText("更新源").assertDoesNotExist()
+        composeRule.onNodeWithText("当前版本").assertDoesNotExist()
     }
 
     @Test fun backupPageShowsPickFileEntryAndHonestUnwiredWithoutDatabase() {
@@ -124,8 +117,8 @@ class SettingsDetailHostScreenTest {
         launchToSettings()
         openAndBack("每日搭配提醒", "每天最多一条，不催不愧疚")
         openAndBack("备份与恢复", "照片和记录都在本机", scroll = true)
-        openAndBack("检查更新", "更新渠道", scroll = true)
-        openAndBack("关于文文衣橱", "设计与规范", scroll = true)
+        openAndBack("检查更新", "更新日志", scroll = true)
+        openAndBack("关于文文衣橱", "开源许可", scroll = true)
         openAndBack("主题外观", "贴底栏", scroll = true)
         openAndBack("通知", "更新可用", scroll = true)
         openAndBack("隐私与数据", "导出我的数据", scroll = true, markerScroll = true)

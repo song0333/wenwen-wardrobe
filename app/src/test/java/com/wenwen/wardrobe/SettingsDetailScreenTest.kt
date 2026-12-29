@@ -114,8 +114,9 @@ class SettingsDetailScreenTest {
             }
         }
         composeRule.onNodeWithText("应用更新").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("当前版本，test.14 · 已是最新 · 上次检查 今天 06:40")
-            .assertIsDisplayed()
+        composeRule.onNodeWithText("已是最新 · 上次检查 今天 06:40").assertIsDisplayed()
+        composeRule.onNodeWithText("更新渠道").assertDoesNotExist()
+        composeRule.onNodeWithText("更新源").assertDoesNotExist()
         // Issue #230：上面检查更新行已移除，只保留底部按钮
         composeRule.onNodeWithContentDescription("检查更新，上次检查 今天 06:40")
             .assertDoesNotExist()
@@ -197,8 +198,7 @@ class SettingsDetailScreenTest {
             }
         }
         // 生产默认不造假：无版本、无缓存日志如实显示
-        composeRule.onNodeWithContentDescription("当前版本，暂无版本信息 · 尚未检查")
-            .assertIsDisplayed()
+        composeRule.onNodeWithText("尚未检查").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("更新日志，暂无缓存日志").performClick()
         assertEquals(1, openedChangelog)
         // 空占位只在二级页出现，更新页内不展开（Issue #400）
@@ -221,29 +221,6 @@ class SettingsDetailScreenTest {
     }
 
     @Test
-    fun updateSourceRowDialogSaveAndCustomValidation() {
-        var saved: UpdateSourceConfig? = null
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = false) {
-                UpdateSettingsScreen(
-                    onBack = {},
-                    initialState = demoSettingsDetailState.copy(
-                        updateSourceNotice = "正在使用备用更新源检查",
-                    ),
-                    onUpdateSourceChange = { saved = it },
-                )
-            }
-        }
-        composeRule.onNodeWithContentDescription("更新源，GitHub · 点按切换")
-            .performScrollTo().performClick()
-        composeRule.onNodeWithText("正在使用备用更新源检查").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("更新源选项 主源（不开代理优先）")
-            .performClick()
-        composeRule.onNodeWithText("保存").performClick()
-        assertEquals(UpdateSourceKind.Primary, saved?.kind)
-    }
-
-    @Test
     fun updateSourceCustomInvalidPrefixRejected() {
         // 弹窗内输入框光标闪烁让 Robolectric 不 idle，非法前缀的
         // 拒绝路径在这里按保存前同一校验断言，弹窗三选另有界面测试。
@@ -253,32 +230,24 @@ class SettingsDetailScreenTest {
         )
         val error = runCatching { invalid.normalized() }.exceptionOrNull()
         assertEquals("自定义更新源前缀必须使用 HTTPS", error?.message)
-        assertEquals(
-            "自定义 127.0.0.1 · 点按切换",
-            com.wenwen.wardrobe.ui.settingsdetail.updateSourceLabel(invalid),
-        )
     }
 
     @Test
-    fun aboutDesignContentLicensesAndFeedback() {
-        var feedback = ""
+    fun aboutVersionAndLicensesOnly() {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
                 AboutSettingsScreen(
                     onBack = {},
                     initialState = demoSettingsDetailState,
-                    onSubmitFeedback = { feedback = it; SettingsOperationResult.COMPLETED },
                 )
             }
         }
         composeRule.onNodeWithText("关于").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("版本，test.14").performClick()
-        composeRule.onNodeWithText("完整版本号 test.14", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("版本，test.14").assertIsDisplayed()
+        composeRule.onNodeWithText("设计与规范").assertDoesNotExist()
+        composeRule.onNodeWithText("反馈").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("开源许可，查看第三方许可").performClick()
         composeRule.onNodeWithText("Apache License 2.0", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("反馈，告诉我们哪里不好用，记录在本机").performClick()
-        composeRule.onNodeWithContentDescription("发送反馈").assertIsNotEnabled()
-        assertEquals("", feedback)
     }
 
     @Test

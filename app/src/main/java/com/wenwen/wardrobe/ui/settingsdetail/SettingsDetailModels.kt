@@ -152,7 +152,6 @@ data class SettingsDetailState(
     val reduceMotionSystem: Boolean = false,
     // 29 隐私与数据
     val exportResult: SettingsOperationResult = SettingsOperationResult.IDLE,
-    val feedbackResult: SettingsOperationResult = SettingsOperationResult.IDLE,
     val clearAllStep: ClearAllStep = ClearAllStep.IDLE,
     /** 清空全部的失败/部分完成提示；成功走 clearAllStep DONE。 */
     val clearAllMessage: String? = null,

@@ -26,7 +26,6 @@ import com.wenwen.wardrobe.ui.flowimport.demoPendingState
 import com.wenwen.wardrobe.ui.flowselector.ItemSelectorScreen
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.navigation.WenwenShell
-import com.wenwen.wardrobe.ui.settingsdetail.AboutSettingsScreen
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeScreen
 import com.wenwen.wardrobe.ui.wardrobe.WardrobeUiState
@@ -248,31 +247,4 @@ class ImeSafeAreaScreenTest {
         dispatchInsets(imeBottomPx = 0)
     }
 
-    @Test fun aboutFeedbackKeyboardOpenKeepsSendVisible() {
-        aboutContent(darkTheme = false)
-        captureEvidence("ime-about-open-light")
-    }
-
-    @Test fun aboutFeedbackKeyboardOpenKeepsSendVisibleDark() {
-        aboutContent(darkTheme = true)
-        captureEvidence("ime-about-open-dark")
-    }
-
-    private fun aboutContent(darkTheme: Boolean) {
-        composeRule.setContent {
-            WenwenWardrobeTheme(darkTheme = darkTheme) {
-                AboutSettingsScreen(onBack = {})
-            }
-        }
-        composeRule.onNodeWithText("反馈").performClick()
-        composeRule.onNodeWithContentDescription("反馈内容").assertIsDisplayed()
-        dispatchInsets(imeBottomPx = 300)
-        val send = composeRule.onNodeWithText("发送反馈")
-            .assertIsDisplayed()
-            .fetchSemanticsNode()
-        assertTrue(
-            "发送反馈底边 ${send.boundsInRoot.bottom} 应在键盘顶边 500 上方",
-            send.boundsInRoot.bottom <= 500f,
-        )
-    }
 }
