@@ -95,7 +95,7 @@ fun TryOnQueueConfigDialog(
     val baseError = if (baseUrl.isBlank()) null else TryOnSemiAuto.validateBaseUrl(baseUrl)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("试穿队列设置") },
+        title = { Text("试穿服务设置") },
         text = {
             TryOnQueueConfigForm(
                 baseUrl = baseUrl,
@@ -136,13 +136,13 @@ fun TryOnQueueConfigForm(
 ) {
     Column {
         Text(
-            "填队列服务的 https 地址和 App 令牌后，试穿照片才能上传排队。" +
-                "不填就保持关闭，继续用手动转发。令牌只加密存在这台手机上。",
+            "填服务地址和令牌后，试穿照片才能上传。" +
+                "不填就保持关闭，继续手动发送。令牌只存在这台手机上。",
         )
         OutlinedTextField(
             value = baseUrl,
             onValueChange = onBaseUrlChange,
-            label = { Text("队列地址（https）") },
+            label = { Text("服务地址") },
             singleLine = true,
             isError = baseError != null,
             supportingText = { if (baseError != null) Text(baseError) },
@@ -175,7 +175,7 @@ fun TryOnQueueConfigScreenshotContent(
         modifier = Modifier.fillMaxWidth().padding(WenwenTokens.Spacing.sectionGap),
         verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.contentGap),
     ) {
-        Text("试穿队列设置", color = LocalWenwenColors.current.textPrimary)
+        Text("试穿服务设置", color = LocalWenwenColors.current.textPrimary)
         TryOnQueueConfigForm(
             baseUrl = baseUrl,
             onBaseUrlChange = { baseUrl = it },

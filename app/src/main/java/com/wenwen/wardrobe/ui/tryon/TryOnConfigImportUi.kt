@@ -78,7 +78,7 @@ fun TryOnQueueConfigCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "试穿队列",
+                "试穿服务",
                 style = WenwenTokens.Typography.tryOnQueueConfigCardText,
                 color = colors.textPrimary,
             )
@@ -95,7 +95,7 @@ fun TryOnQueueConfigCard(
         Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
         if (!configured) {
             Text(
-                "尚未连接试穿队列，扫码导入、输入短码、导入配置或手动填写后即可开始使用。",
+                "还没有连接试穿服务，扫码导入、输入短码、导入配置或手动填写后即可开始使用。",
                 style = WenwenTokens.Typography.captionNotice,
                 color = colors.textSecondary,
             )
@@ -109,13 +109,13 @@ fun TryOnQueueConfigCard(
             SecondaryButton("手动填写", enabled = !busy, onClick = onManual)
             Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
             Text(
-                "说明：同意不会随配置文件导入。导入只包含队列地址与令牌信息，不含隐私授权。",
+                "导入配置不会自动同意上传，上传同意单独处理。",
                 style = WenwenTokens.Typography.bodyCompact,
                 color = colors.textSecondary,
             )
         } else {
-            ReadOnlyRow("队列地址", config.baseUrl)
-            ReadOnlyRow("令牌尾号", "•••• ${config.tokenTail}")
+            ReadOnlyRow("服务地址", config.baseUrl)
+            ReadOnlyRow("配置尾号", "•••• ${config.tokenTail}")
             config.issuer?.let { ReadOnlyRow("签发方", it) }
             config.expiresAtMillis?.let { expiresAt ->
                 ReadOnlyRow("过期日期", formatDate(expiresAt))
@@ -176,7 +176,7 @@ fun TryOnQueueConfigCard(
                 }
             }
             Text(
-                "同意单独处理，不随配置文件导入。导入只包含队列地址与令牌信息。",
+                "上传同意单独处理，不随导入生效。",
                 style = WenwenTokens.Typography.bodyCompact,
                 color = colors.textSecondary,
             )
@@ -291,9 +291,9 @@ fun TryOnHealthSteps(health: TryOnConfigImport.HealthResult) {
 private fun HealthSteps(health: TryOnConfigImport.HealthResult) {
     val colors = LocalWenwenColors.current
     val labels = listOf(
-        "地址可达" to "已连接到队列服务",
-        "令牌有效" to "令牌校验通过",
-        "队列健康" to "服务状态正常",
+        "地址可达" to "已连接服务",
+        "配置有效" to "配置校验通过",
+        "服务正常" to "服务状态正常",
     )
     Column {
         labels.forEachIndexed { index, (title, subtitle) ->
@@ -355,11 +355,11 @@ fun TryOnImportConfirmDialog(
                 )
                 Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
                 ReadOnlyRow("签发方", staged.issuer)
-                ReadOnlyRow("队列地址", staged.queueUrl)
-                ReadOnlyRow("令牌尾号", "•••• ${staged.tokenTail}")
+                ReadOnlyRow("服务地址", staged.queueUrl)
+                ReadOnlyRow("配置尾号", "•••• ${staged.tokenTail}")
                 ReadOnlyRow("过期日期", formatDate(staged.expiresAtMillis))
                 if (oldHostLabel != null) {
-                    ReadOnlyRow("当前队列", oldHostLabel)
+                    ReadOnlyRow("当前服务", oldHostLabel)
                 }
                 Spacer(Modifier.height(WenwenTokens.Spacing.cardGap))
                 NoticeBox(
@@ -508,7 +508,7 @@ fun TryOnShortCodeForm(
         )
         Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
         Text(
-            "同意单独处理，不随短码导入。兑换只包含队列地址与令牌信息。",
+            "上传同意单独处理，不随导入生效。",
             style = WenwenTokens.Typography.bodyCompact,
             color = colors.textSecondary,
         )
@@ -674,7 +674,7 @@ fun TryOnQrScanForm(
         }
         Spacer(Modifier.height(WenwenTokens.Spacing.looseGap))
         Text(
-            "同意单独处理，不随扫码导入。兑换只包含队列地址与令牌信息。",
+            "上传同意单独处理，不随导入生效。",
             style = WenwenTokens.Typography.bodyCompact,
             color = colors.textSecondary,
         )

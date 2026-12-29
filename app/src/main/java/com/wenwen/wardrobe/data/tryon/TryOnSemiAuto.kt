@@ -114,16 +114,16 @@ object TryOnSemiAuto {
     /** 只走 HTTPS；返回错误说明，合法返回 null。 */
     fun validateBaseUrl(raw: String): String? {
         val value = raw.trim()
-        if (value.isEmpty()) return "还没填队列地址"
+        if (value.isEmpty()) return "还没填服务地址"
         val uri = try {
             URI(value)
         } catch (e: Exception) {
-            return "队列地址格式不对"
+            return "服务地址格式不对"
         }
-        if (uri.scheme != "https") return "队列地址必须以 https:// 开头"
-        if (uri.host.isNullOrBlank()) return "队列地址缺少域名"
-        if (uri.userInfo != null) return "队列地址里不要带账号密码"
-        if (uri.query != null || uri.fragment != null) return "队列地址不要带参数"
+        if (uri.scheme != "https") return "服务地址必须以 https:// 开头"
+        if (uri.host.isNullOrBlank()) return "服务地址缺少域名"
+        if (uri.userInfo != null) return "服务地址里不要带账号密码"
+        if (uri.query != null || uri.fragment != null) return "服务地址不要带参数"
         return null
     }
 

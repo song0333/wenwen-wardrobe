@@ -360,19 +360,19 @@ class TryOnBranch561Test {
     // ---- SemiAuto 纯逻辑 ----
 
     @Test fun semiAutoUrlUploadAndResultValidation() {
-        assertEquals("还没填队列地址", TryOnSemiAuto.validateBaseUrl("  "))
-        assertEquals("队列地址格式不对", TryOnSemiAuto.validateBaseUrl("https://exa mple.com"))
+        assertEquals("还没填服务地址", TryOnSemiAuto.validateBaseUrl("  "))
+        assertEquals("服务地址格式不对", TryOnSemiAuto.validateBaseUrl("https://exa mple.com"))
         assertEquals(
-            "队列地址必须以 https:// 开头",
+            "服务地址必须以 https:// 开头",
             TryOnSemiAuto.validateBaseUrl("http://queue.example.com"),
         )
-        assertEquals("队列地址缺少域名", TryOnSemiAuto.validateBaseUrl("https:///path"))
+        assertEquals("服务地址缺少域名", TryOnSemiAuto.validateBaseUrl("https:///path"))
         assertEquals(
-            "队列地址里不要带账号密码",
+            "服务地址里不要带账号密码",
             TryOnSemiAuto.validateBaseUrl("https://u:p@queue.example.com"),
         )
         assertEquals(
-            "队列地址不要带参数",
+            "服务地址不要带参数",
             TryOnSemiAuto.validateBaseUrl("https://queue.example.com?x=1"),
         )
         assertNull(TryOnSemiAuto.validateBaseUrl("https://queue.example.com/base"))

@@ -108,7 +108,7 @@ class B2bUiStateMatrix562Test {
             }
         }
         composeRule.mainClock.advanceTimeBy(2_000)
-        composeRule.onNodeWithText("试穿队列设置").assertIsDisplayed()
+        composeRule.onNodeWithText("试穿服务设置").assertIsDisplayed()
         composeRule.onNodeWithText("保存").assertIsNotEnabled()
         composeRule.onNodeWithText("清空配置").assertDoesNotExist()
         composeRule.onNodeWithText("App 令牌").assertIsDisplayed()
@@ -128,7 +128,7 @@ class B2bUiStateMatrix562Test {
             }
         }
         composeRule.mainClock.advanceTimeBy(2_000)
-        composeRule.onNodeWithText("队列地址必须以 https:// 开头").assertIsDisplayed()
+        composeRule.onNodeWithText("服务地址必须以 https:// 开头").assertIsDisplayed()
         composeRule.onNodeWithText("保存").assertIsNotEnabled()
     }
 
