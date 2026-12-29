@@ -105,6 +105,9 @@ object WenwenMotion {
         else -> tween(durationMillis = WenwenTokens.Motion.durationFeedback)
     }
 
+    /** 顶部浮层上滑半拖弹回与徽章变身回弹（#631）：默认弹簧。 */
+    fun noticeSpringSpec(): FiniteAnimationSpec<Float> = spring()
+
     /** 顶部浮层滑入滑出（Issue #547）：退场倒放入场同 spec。 */
     fun noticeSlideSpec(scheme: MotionScheme): FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset> =
         if (USE_SCHEME_SPECS) scheme.fastSpatialSpec()

@@ -2,7 +2,6 @@ package com.wenwen.wardrobe.ui.notice
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -522,13 +521,13 @@ private fun NoticeCapsule(
                                         if (reduceMotion) {
                                             dragOffsetY.snapTo(0f)
                                         } else {
-                                            dragOffsetY.animateTo(0f, spring())
+                                            dragOffsetY.animateTo(0f, WenwenMotion.noticeSpringSpec())
                                         }
                                     }
                                 }
                             },
                             onDragCancel = {
-                                scope.launch { dragOffsetY.animateTo(0f, spring()) }
+                                scope.launch { dragOffsetY.animateTo(0f, WenwenMotion.noticeSpringSpec()) }
                             },
                         ) { change, dragAmount ->
                             change.consume()
@@ -624,7 +623,7 @@ private fun NoticeBadge(kind: TopNoticeKind, reduceMotion: Boolean) {
     LaunchedEffect(kind) {
         if (reduceMotion) return@LaunchedEffect
         badgeScale.snapTo(WenwenTokens.TopNotice.badgeMorphFromScale)
-        badgeScale.animateTo(1f, spring())
+        badgeScale.animateTo(1f, WenwenMotion.noticeSpringSpec())
     }
     val (badgeBackground, badgeForeground) = when (kind) {
         TopNoticeKind.SUCCESS -> colors.accentSoft to colors.accentStrong
