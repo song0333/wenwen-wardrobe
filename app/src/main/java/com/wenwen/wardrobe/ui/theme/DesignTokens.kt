@@ -1013,10 +1013,22 @@ object WenwenTokens {
     // 状态栏加标题行（顶距 8 加内容 56）之下 12dp，不占布局、
     // 不预留槽；z 序高于底栏与扇形/抽屉，低于更新弹窗。
     object TopNotice {
-        val anchorTop: Dp = 76.dp          // 状态栏下起算：标题行 64 加间距 12
+        val anchorTop: Dp = 12.dp          // 状态栏下贴顶（#631 用户裁决，原标题下 76）
         val sideMargin: Dp = 16.dp         // 浮层左右边距
-        val paddingH: Dp = 16.dp           // 胶囊左右内距
-        val paddingV: Dp = 8.dp            // 胶囊上下内距
+        val paddingH: Dp = 12.dp           // 胶囊左右内距，徽章贴左
+        val paddingV: Dp = 4.dp            // 胶囊上下内距，动作热区 44 撑起总高 52
+        val capsuleMinHeight: Dp = 52.dp   // 胶囊最小高，示意图同宽量测
+        val badgeSize: Dp = 36.dp          // 语义徽章圆直径
+        val badgeIconSize: Dp = 20.dp      // 徽章图标本体/进度环直径
+        val progressStrokeWidth: Dp = 2.5.dp // 进度环线宽
+        val actionPillHeight: Dp = 36.dp   // 动作药丸视觉高，热区外层 44
+        val actionPaddingH: Dp = 12.dp     // 动作药丸左右内距
+        val borderWidth: Dp = 1.dp         // 白面描边
+        val secondaryGap: Dp = 8.dp        // 进度主槽与普通次槽间距
+        val swipeDismissThreshold: Dp = 40.dp // 上滑划走距离阈值（#631）
+        val swipeDismissVelocity: Dp = 200.dp // 上甩划走速度阈值，dp 每秒
+        const val swipeFadeFactor: Float = 0.6f // 拖满阈值时淡出比例
+        const val badgeMorphFromScale: Float = 0.6f // 原位变身徽章回弹起点
         val shadowElevation: Dp = 6.dp     // 胶囊阴影高度
         const val zIndex: Float = 40f      // z 序：内容<底栏<扇形/抽屉<浮层<弹窗
     }
@@ -1110,8 +1122,8 @@ object WenwenTokens {
         const val shuffleLongPressMs: Int = 520 // 单品条长按锁定触发（Issue #536）
         const val shuffleRingDelayMs: Int = 200 // 长按环形进度起环延迟（Issue #536）
         const val shuffleHeartJumpMs: Int = 220 // 浮岛爱心跳时长（Issue #536）
-        const val topNoticeMs: Int = 2400      // 顶部浮层普通停留（Issue #547）
-        const val topNoticeErrorMs: Int = 4000 // 顶部浮层错误停留更久不丢（Issue #547）
+        const val topNoticeMs: Int = 3000      // 顶部浮层普通/成功停留（#631 对齐 3 秒）
+        const val topNoticeErrorMs: Int = 5000 // 顶部浮层错误停留更久不丢（#631 对齐 5 秒）
         const val topNoticeActionMs: Int = 5000 // 带动作浮层停留（撤销/查看，Issue #547）
         const val topNoticePulseMs: Int = 120  // 重复触发脉冲单段（Issue #547）
         const val topNoticePulseScale: Float = 1.04f // 重复触发脉冲峰值（Issue #547）
