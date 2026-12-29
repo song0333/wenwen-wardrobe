@@ -1849,7 +1849,7 @@
       ],
       "origin": "issue-536",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "f6cb8eab049be9d128e8a41e1e4a4dc3f07fdadc59aef475a2aafa925c871157",
+      "sha256": "37dc57a5b13e9615e1f2c77a9bad1801a5546bbe6667ab9dd27b6ad124772a4a",
       "width": 361,
       "height": 800
     },
@@ -1863,7 +1863,7 @@
       ],
       "origin": "issue-536",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "c9138f306624307d1303f376a1406bbc7dbb259fe0094006171541adc0568e8b",
+      "sha256": "3ed048c6f6c54e6dd8396a25e9aa3ea8688c62ea8e45956c1f771607eca1adc9",
       "width": 361,
       "height": 800
     },
