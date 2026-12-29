@@ -3637,9 +3637,9 @@ MyOutfitsShot(
                 PrivacySettingsScreen(onBack = {})
             }
         }
-        composeRule.onNodeWithContentDescription("导出我的数据，打包衣橱与记录")
+        composeRule.onNodeWithContentDescription("导出我的数据，把数据文件存到别处")
             .performScrollTo().performClick()
-        composeRule.onNodeWithText("打包衣橱、记录、设置和衣服照片", substring = true)
+        composeRule.onNodeWithText("把衣橱、记录、设置和衣服照片存成一个文件", substring = true)
             .assertIsDisplayed()
     }
 
