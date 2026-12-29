@@ -312,7 +312,7 @@ class SettingsDetailScreenTest {
         composeRule.onNodeWithText("只能清理旧副本", substring = true)
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("清理旧副本").performScrollTo().performClick()
-        composeRule.onNodeWithText("快照 0 MB", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("旧副本 0 MB", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -333,7 +333,7 @@ class SettingsDetailScreenTest {
         composeRule.onNodeWithContentDescription("减少动效，跟随系统").performClick()
         assertEquals(true, saved?.reduceMotionManual)
         // 底栏材质两行可选（Issue #613），默认贴底栏选中。
-        composeRule.onNodeWithContentDescription("贴底栏，实心底栏，选中项浅色胶囊")
+        composeRule.onNodeWithContentDescription("贴底栏，固定在底部")
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("悬浮胶囊，半透明，内容从下面透出")
             .performScrollTo().performClick()
