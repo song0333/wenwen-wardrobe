@@ -48,6 +48,8 @@ enum class WenwenRoute(
     ThemeSettings("主题外观", isTab = false, showsBottomBar = false),
     NotificationSettings("通知", isTab = false, showsBottomBar = false),
     PrivacySettings("隐私与数据", isTab = false, showsBottomBar = false),
+    // 试穿设置从隐私页拆出独立成页（Issue #675）：配置、同意、人物照。
+    TryOnSettings("试穿设置", isTab = false, showsBottomBar = false),
     ;
 
     companion object {
@@ -66,7 +68,7 @@ enum class WenwenRoute(
         val settingsDetails: Set<WenwenRoute> = setOf(
             ReminderSettings, UpdateSettings, UpdateChangelog, AboutSettings,
             BackupSettings, ThemeSettings, NotificationSettings,
-            PrivacySettings,
+            PrivacySettings, TryOnSettings,
         )
 
         /**

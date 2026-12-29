@@ -25,11 +25,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -40,19 +38,16 @@ import com.wenwen.wardrobe.ui.components.WenwenPrimaryHeader
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
 import com.wenwen.wardrobe.ui.theme.WenwenTokens
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
-import com.wenwen.wardrobe.update.UpdateInstaller
 
 /**
- * 仅供设计截图使用，不作为生产版本、备份日期、存储统计的数据源。
- * 正式页面显示真实 versionName，备份和存储未接线时显示暂无。
+ * 仅供设计截图使用，不作为备份日期、存储统计的数据源。
+ * 备份未接线时显示暂无。
  */
 data class SettingsScreenshotFixture(
-    val versionName: String,
     val backupSummary: String,
 ) {
     companion object {
         val Design09 = SettingsScreenshotFixture(
-            versionName = "0.1.0",
             backupSummary = "上次备份 12月15日",
         )
     }
@@ -69,10 +64,7 @@ fun SettingsScreen(
     /** 宿主真数据摘要（26 备份页同一数据源）；为空显示暂无，不冒充已统计。 */
     backupSummary: String? = null,
 ) {
-    val context = LocalContext.current
     val colors = LocalWenwenColors.current
-    val version = screenshotFixture?.versionName
-        ?: remember { UpdateInstaller.currentVersion(context).first }
     val navigationBarBottom =
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -89,48 +81,57 @@ fun SettingsScreen(
         // 故 Header 在 12 内容边距内再补 4。无动作槽不占位。
         WenwenPrimaryHeader(
             title = "设置",
-            subtitle = "外观 · 提醒 · 更新",
+            subtitle = "日常 · 偏好 · 数据",
             modifier = Modifier.padding(
                 horizontal = WenwenTokens.Header.sideMargin - WenwenTokens.Settings.pageMargin,
             ),
         )
         Spacer(Modifier.height(WenwenTokens.Settings.headerContentGap))
 
-        // 外观三档与减少动效开关只在 27 主题外观页，09 不再内嵌第二套（Issue #239）。
-        Group("外观") {
-            ValueRow(
-                "主题外观",
-                "",
-                chevron = true,
-                onClick = { onNavigate(WenwenRoute.ThemeSettings) },
-            )
-        }
-        Spacer(Modifier.height(WenwenTokens.Settings.groupGap))
-
-        // 我的风格从衣橱网格移入设置（Issue #236），衣橱只管单品本身。
-        Group("我的风格") {
-            ValueRow(
-                "风格偏好",
-                "",
-                chevron = true,
-                onClick = { onNavigate(WenwenRoute.Style) },
-            )
-        }
-        Spacer(Modifier.height(WenwenTokens.Settings.groupGap))
-
-        // 每日提醒开关与时间只在 23 提醒页，09 只报摘要进二级页。
-        Group("提醒") {
+        // 四组一屏（Issue #675）：日常 / 我的偏好 / 数据与隐私 / 应用。
+        // 每项只有一个入口，开关本体在二级页。
+        Group("日常") {
             ValueRow(
                 "每日搭配提醒",
                 reminderTimeLabel,
                 chevron = true,
                 onClick = { onNavigate(WenwenRoute.ReminderSettings) },
             )
+            Divider()
+            ValueRow(
+                "通知",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.NotificationSettings) },
+            )
         }
         Spacer(Modifier.height(WenwenTokens.Settings.groupGap))
 
-        // 备份、恢复、存储、回收站都在 26 页，09 只留一个入口，不四行同去一页。
-        Group("数据") {
+        Group("我的偏好") {
+            ValueRow(
+                "主题外观",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.ThemeSettings) },
+            )
+            Divider()
+            ValueRow(
+                "风格偏好",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.Style) },
+            )
+            Divider()
+            ValueRow(
+                "试穿设置",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.TryOnSettings) },
+            )
+        }
+        Spacer(Modifier.height(WenwenTokens.Settings.groupGap))
+
+        Group("数据与隐私") {
             ValueRow(
                 "备份与恢复",
                 screenshotFixture?.backupSummary ?: backupSummary ?: "暂无备份",
@@ -138,45 +139,29 @@ fun SettingsScreen(
                 demoValue = screenshotFixture != null,
                 onClick = { onNavigate(WenwenRoute.BackupSettings) },
             )
-        }
-        Spacer(Modifier.height(WenwenTokens.Settings.groupGap))
-
-        Group("应用更新") {
-            ValueRow("当前版本", version, demoValue = screenshotFixture != null)
-            Divider()
-            // 24 是唯一检查更新入口：09 只进二级页，不再内嵌第二套更新状态。
-            ValueRow(
-                "检查更新",
-                "",
-                chevron = true,
-                onClick = { onNavigate(WenwenRoute.UpdateSettings) },
-            )
-        }
-        Spacer(Modifier.height(WenwenTokens.Settings.groupGap))
-
-        Group("关于") {
-            ValueRow(
-                "关于文文衣橱",
-                "",
-                chevron = true,
-                onClick = { onNavigate(WenwenRoute.AboutSettings) },
-            )
-        }
-        Spacer(Modifier.height(WenwenTokens.Settings.groupGap))
-
-        Group("更多设置") {
-            ValueRow(
-                "通知",
-                "",
-                chevron = true,
-                onClick = { onNavigate(WenwenRoute.NotificationSettings) },
-            )
             Divider()
             ValueRow(
                 "隐私与数据",
                 "",
                 chevron = true,
                 onClick = { onNavigate(WenwenRoute.PrivacySettings) },
+            )
+        }
+        Spacer(Modifier.height(WenwenTokens.Settings.groupGap))
+
+        Group("应用") {
+            ValueRow(
+                "检查更新",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.UpdateSettings) },
+            )
+            Divider()
+            ValueRow(
+                "关于文文衣橱",
+                "",
+                chevron = true,
+                onClick = { onNavigate(WenwenRoute.AboutSettings) },
             )
         }
     }

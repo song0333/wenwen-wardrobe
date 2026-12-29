@@ -39,23 +39,34 @@ class SettingsScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText("主题外观").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("每日搭配提醒").performScrollTo().performClick()
-        composeRule.onNodeWithText("备份与恢复").performScrollTo().performClick()
-        composeRule.onNodeWithText("通知").performScrollTo().performClick()
-        composeRule.onNodeWithText("隐私与数据").performScrollTo().performClick()
+        // 四组一屏（Issue #675）：组名与末行不滚动即显示。
+        listOf("日常", "我的偏好", "数据与隐私", "应用", "关于文文衣橱")
+            .forEach { composeRule.onNodeWithText(it).assertIsDisplayed() }
+        composeRule.onNodeWithText("每日搭配提醒").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("通知").performClick()
+        composeRule.onNodeWithText("主题外观").performClick()
+        composeRule.onNodeWithText("风格偏好").performClick()
+        composeRule.onNodeWithText("试穿设置").performClick()
+        composeRule.onNodeWithText("备份与恢复").performClick()
+        composeRule.onNodeWithText("隐私与数据").performClick()
+        composeRule.onNodeWithText("检查更新").performClick()
+        composeRule.onNodeWithText("关于文文衣橱").performClick()
         assertEquals(
             listOf(
-                WenwenRoute.ThemeSettings,
                 WenwenRoute.ReminderSettings,
-                WenwenRoute.BackupSettings,
                 WenwenRoute.NotificationSettings,
+                WenwenRoute.ThemeSettings,
+                WenwenRoute.Style,
+                WenwenRoute.TryOnSettings,
+                WenwenRoute.BackupSettings,
                 WenwenRoute.PrivacySettings,
+                WenwenRoute.UpdateSettings,
+                WenwenRoute.AboutSettings,
             ),
             navigated,
         )
         // 09 不再内嵌外观分段、减少动效与每日提醒开关，也不四行同去备份页。
-        listOf("外观模式", "减少动效", "提醒时间", "备份衣橱", "从备份恢复", "存储占用", "回收站")
+        listOf("外观模式", "减少动效", "提醒时间", "备份衣橱", "从备份恢复", "存储占用", "回收站", "当前版本", "更多设置")
             .forEach { label ->
                 assertTrue(
                     label,

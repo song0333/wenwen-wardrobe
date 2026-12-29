@@ -163,6 +163,7 @@ import com.wenwen.wardrobe.ui.settingsdetail.SettingsDetailState
 import com.wenwen.wardrobe.ui.settingsdetail.SettingsOperationResult
 import com.wenwen.wardrobe.ui.settingsdetail.StorageBreakdown
 import com.wenwen.wardrobe.ui.settingsdetail.ThemeSettingsScreen
+import com.wenwen.wardrobe.ui.settingsdetail.TryOnSettingsScreen
 import com.wenwen.wardrobe.ui.settingsdetail.UpdatePhase
 import com.wenwen.wardrobe.ui.settingsdetail.UpdateChangelogScreen
 import com.wenwen.wardrobe.ui.settingsdetail.UpdateSettingsScreen
@@ -6658,8 +6659,13 @@ fun WenwenApp(
                     onBackupFirst = {
                         navigator.navigate(WenwenRoute.BackupSettings)
                     },
+                )
+            } else if (route == WenwenRoute.TryOnSettings) {
+                TryOnSettingsScreen(
+                    onBack = {
+                        requestSystemBack()
+                    },
                     semiAuto = tryOnSemiAuto,
-                    analyticsLogger = analyticsLogger,
                 )
             } else error("未接线路由：$route")
         }

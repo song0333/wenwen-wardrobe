@@ -230,7 +230,7 @@ fun TryOnScreen(
             if (freshness == TryOnConfigImport.ConfigFreshness.EXPIRING_SOON &&
                 manualQueueVm.queueNotice == null
             ) {
-                manualQueueVm.queueNotice = "试穿配置将在 7 天内过期，请尽快到隐私与数据" +
+                manualQueueVm.queueNotice = "试穿配置将在 7 天内过期，请尽快到试穿设置" +
                     "导入新配置文件。提醒期间仍可正常使用。"
             }
         }
@@ -548,7 +548,7 @@ fun TryOnScreen(
                 is TryOnSemiAutoController.Outcome.Ok -> {
                     semiAutoVm.hasPersonPhoto = true
                     manualQueueVm.queueNotice = "人物照已保存。" +
-                        "可以在隐私与数据里更换或删除。"
+                        "可以在试穿设置里更换或删除。"
                     if (semiAutoVm.pendingSemiUpload) {
                         semiAutoVm.pendingSemiUpload = false
                         startSemiUpload()
@@ -592,7 +592,7 @@ fun TryOnScreen(
                 )
             }
             when {
-                // 未配置或已过期只直达隐私与数据配置区（Issue #402），
+                // 未配置或已过期只直达试穿设置配置区（Issue #402），
                 // 试穿页不内嵌第二套导入或填写表单。
                 freshness == TryOnConfigImport.ConfigFreshness.NOT_CONFIGURED ||
                     freshness == TryOnConfigImport.ConfigFreshness.EXPIRED -> {
@@ -607,12 +607,12 @@ fun TryOnScreen(
                         freshness == TryOnConfigImport.ConfigFreshness.EXPIRED
                     ) {
                         "配置已过期，照片没有发出去。" +
-                            "去隐私与数据导入新配置文件，或手动发送。"
+                            "去试穿设置导入新配置文件，或手动发送。"
                     } else {
                         "还没配置好，照片没有发出去。" +
-                            "去隐私与数据导入配置文件，或手动发送。"
+                            "去试穿设置导入配置文件，或手动发送。"
                     }
-                    onNavigate(WenwenRoute.PrivacySettings)
+                    onNavigate(WenwenRoute.TryOnSettings)
                 }
                 !consented -> {
                     semiAutoVm.optimistic = null
