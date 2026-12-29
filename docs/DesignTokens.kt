@@ -771,7 +771,6 @@ object WenwenTokens {
         val smallButtonRadius = RoundedCornerShape(16.dp) // 小按钮圆角，高随内容长高不取全圆
         val timeValueWidth: Dp = 48.dp      // 提醒时间步进数值宽，防位数跳动
         val progressHeight: Dp = 4.dp       // 下载进度条高，圆角取 capsule 全圆
-        val feedbackInputHeight: Dp = 64.dp // 反馈输入框高
     }
 
     // 今日页组件几何（Issue #485 第三波 E1，零差异同值承接）：
