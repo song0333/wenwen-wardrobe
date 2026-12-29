@@ -1225,7 +1225,7 @@
       "riskTags": [],
       "origin": "new-645",
       "fixture": "TryOnQrScanScreenshotContent failure=QR_NOT_FOUND",
-      "sha256": "3091cfd31f59f2f9fea9bcf680846c39592114ed799078f1a7665c28977cf97b",
+      "sha256": "3ade13c9c6d17e237b5140a5061db60407c523cf368355601d6c383fb7b50142",
       "width": 361,
       "height": 800
     },
@@ -1237,7 +1237,7 @@
       "riskTags": [],
       "origin": "new-645",
       "fixture": "TryOnQrScanScreenshotContent failure=QR_NOT_FOUND",
-      "sha256": "630ad6ec647040b1d61b9f76fb6ca1eae71a8e846d12a51037d242c8cf661e7d",
+      "sha256": "d80695e19cf1da68d08e6f9236dba09b16787dcd7b94e4d24e891e4142691a04",
       "width": 361,
       "height": 800
     },
