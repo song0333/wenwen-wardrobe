@@ -1676,14 +1676,14 @@ class TryOnSemiAutoController(
         if (!serverRevokeConfirmed) unconfirmed++
         return if (unconfirmed == 0) {
             Outcome.Ok(
-                "已撤回同意，不再自动上传，照片缓存也已关掉。" +
-                    "排队中的请求已取消，队列里的照片和缓存已删除。",
+                "已撤回同意，不再自动上传，保存照片也已关掉。" +
+                    "正在试穿的请求已取消，服务里的照片已删除。",
             )
         } else {
             Outcome.Ok(
-                "已撤回同意，不再自动上传，照片缓存标记已撤销。" +
-                    "有 $unconfirmed 项队列那边删除还没确认，" +
-                    "联网后到试穿页刷新会再通知队列删除。",
+                "已撤回同意，不再自动上传，保存照片已关掉。" +
+                    "有 $unconfirmed 项服务那边删除还没确认，" +
+                    "联网后打开试穿页会自动重试删除。",
             )
         }
     }
