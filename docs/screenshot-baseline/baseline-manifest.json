@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 220,
+  "expectedImageCount": 224,
   "coreGateCount": 70,
   "environment": {
     "sdk": 34,
@@ -24,6 +24,30 @@
     "contractSource": "ScreenshotBaselineEnvironment.kt"
   },
   "images": [
+    {
+      "path": "app/src/test/screenshots/about-settings-dark.png",
+      "producer": "ScreenshotTest.aboutSettingsDark",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#675 片2）：更新/关于页删假功能后补基准",
+      "sha256": "235c70487b4962e2bbe2d98f0467e85bbef7593a24dc330a8742a66b61b88ab6",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/about-settings-light.png",
+      "producer": "ScreenshotTest.aboutSettingsLight",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#675 片2）：更新/关于页删假功能后补基准",
+      "sha256": "c188b364c51dc14ff71eca45895a5d9b5aad4529e87dd4c6ddc421696270f119",
+      "width": 361,
+      "height": 800
+    },
     {
       "path": "app/src/test/screenshots/add-drawer-dark.png",
       "producer": "ScreenshotTest.addDrawerDark",
@@ -2332,6 +2356,30 @@
       "origin": "existing",
       "correction": "冻结纠正：差 29369px（10.2%），弹窗文案换行已变 light 未更新；升级刷新（#388）：差136287px（47.19%），旧图遮罩透明黑(0,0,0,82)，新图合成亮角点(69,69,69)，卡片区不变，接受不改令牌",
       "sha256": "a11334fb41f02183cf83f1fbbdc3ed0f107066323abd8e2aea9d9d7fd6b3fccf",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/update-settings-dark.png",
+      "producer": "ScreenshotTest.updateSettingsDark",
+      "group": "设置",
+      "theme": "dark",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#675 片2）：更新/关于页删假功能后补基准",
+      "sha256": "645af5adb539f81c3843ad17310001e3af8134d798a0d17ae1df853ec9eb56e6",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/update-settings-light.png",
+      "producer": "ScreenshotTest.updateSettingsLight",
+      "group": "设置",
+      "theme": "light",
+      "riskTags": [],
+      "origin": "newly-added",
+      "correction": "新增（#675 片2）：更新/关于页删假功能后补基准",
+      "sha256": "8fb45c0de368b67d017992afc353e9dda58534c4a2c604074c904375ef430fee",
       "width": 361,
       "height": 800
     },
