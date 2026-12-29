@@ -122,6 +122,7 @@ import com.wenwen.wardrobe.ui.tryon.TryOnConsentScreenshotContent
 import com.wenwen.wardrobe.ui.tryon.TryOnNotificationAskScreenshotContent
 import com.wenwen.wardrobe.ui.notice.TopNoticeController
 import com.wenwen.wardrobe.ui.notice.TopNoticeHost
+import com.wenwen.wardrobe.ui.notice.TopNoticeKind
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
 import com.wenwen.wardrobe.ui.tryon.TryOnOptimisticState
 import com.wenwen.wardrobe.ui.tryon.TryOnImportConfirmDialog
@@ -3249,6 +3250,7 @@ MyOutfitsShot(
                             TopNoticeController().also {
                                 it.show(
                                     "试穿图好了，点开看上身效果",
+                                    TopNoticeKind.SUCCESS,
                                     actionLabel = "查看",
                                 ) {}
                             }
@@ -3272,6 +3274,7 @@ MyOutfitsShot(
                             TopNoticeController().also {
                                 it.show(
                                     "试穿图好了，点开看上身效果",
+                                    TopNoticeKind.SUCCESS,
                                     actionLabel = "查看",
                                 ) {}
                             }
@@ -3281,6 +3284,73 @@ MyOutfitsShot(
             }
         }
         capture("src/test/screenshots/tryon-ready-banner-dark.png")
+    }
+
+    // 顶部浮层四档语义徽章（#631）：成功/错误/信息/进度，361x800 亮暗。
+    private fun setTopNoticeKind(kind: TopNoticeKind, darkTheme: Boolean) {
+        composeRule.setContent {
+            WenwenWardrobeTheme(darkTheme = darkTheme) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(LocalWenwenColors.current.pageBackground),
+                ) {
+                    TopNoticeHost(
+                        remember {
+                            TopNoticeController().also {
+                                when (kind) {
+                                    TopNoticeKind.SUCCESS ->
+                                        it.show("已添加 12 件", kind, actionLabel = "撤销") {}
+                                    TopNoticeKind.ERROR ->
+                                        it.show("导入失败，换个文件试试", kind)
+                                    TopNoticeKind.INFO -> it.show("已收藏", kind)
+                                    TopNoticeKind.PROGRESS -> it.showProgress("试穿生成中")
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    @Test fun topNoticeSuccessLight() {
+        setTopNoticeKind(TopNoticeKind.SUCCESS, false)
+        capture("src/test/screenshots/top-notice-success-light.png")
+    }
+
+    @Test fun topNoticeSuccessDark() {
+        setTopNoticeKind(TopNoticeKind.SUCCESS, true)
+        capture("src/test/screenshots/top-notice-success-dark.png")
+    }
+
+    @Test fun topNoticeErrorLight() {
+        setTopNoticeKind(TopNoticeKind.ERROR, false)
+        capture("src/test/screenshots/top-notice-error-light.png")
+    }
+
+    @Test fun topNoticeErrorDark() {
+        setTopNoticeKind(TopNoticeKind.ERROR, true)
+        capture("src/test/screenshots/top-notice-error-dark.png")
+    }
+
+    @Test fun topNoticeInfoLight() {
+        setTopNoticeKind(TopNoticeKind.INFO, false)
+        capture("src/test/screenshots/top-notice-info-light.png")
+    }
+
+    @Test fun topNoticeInfoDark() {
+        setTopNoticeKind(TopNoticeKind.INFO, true)
+        capture("src/test/screenshots/top-notice-info-dark.png")
+    }
+
+    @Test fun topNoticeProgressLight() {
+        setTopNoticeKind(TopNoticeKind.PROGRESS, false)
+        capture("src/test/screenshots/top-notice-progress-light.png")
+    }
+
+    @Test fun topNoticeProgressDark() {
+        setTopNoticeKind(TopNoticeKind.PROGRESS, true)
+        capture("src/test/screenshots/top-notice-progress-dark.png")
     }
 
     // 隐私页半自动区（Issue #264）：未配置默认关闭，361x800 亮暗。
