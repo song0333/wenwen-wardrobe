@@ -440,7 +440,9 @@ private fun ShuffleDeck(
                 // 中性换一套（Issue #601）：不写喜欢、不记喜好信号，
                 // 与跳过（不合口味）分开。
                 controller.nextOutfit()
-                viewModel.showNotice("已换下一套。")
+                viewModel.showNotice(
+                    if (controller.finished) "这一轮看完了。" else "已换下一套。",
+                )
                 viewModel.bumpVersion()
             }
             SwipeDecision.NONE -> Unit
