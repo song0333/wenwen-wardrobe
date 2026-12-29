@@ -87,7 +87,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.ui.components.DemoBadge
-import com.wenwen.wardrobe.ui.components.rememberExpressivePulseScale
 import com.wenwen.wardrobe.ui.components.WenwenPrimaryButton
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
 import com.wenwen.wardrobe.ui.components.WenwenSecondaryButton
@@ -123,8 +122,8 @@ private fun PointerInputChange.changedToUpOrCanceled(): Boolean =
     !pressed && previousPressed
 
 /**
- * 05 洗牌页。真人卡含卡内下方单品条，底部玻璃浮岛三按钮
- * （跳过/喜欢 52 圆钮加试穿 170x64 主色胶囊，Issue #536
+ * 05 洗牌页。真人卡含卡内下方单品条，底部玻璃浮岛四按钮
+ * （跳过/爱心 52 圆钮加试穿 108x64 主色胶囊加下一套 68x52，Issue #536/#601
  * 用户定版 C1+C3）：单品条点击选中、长按 520ms 一步锁定或
  * 解锁，200ms 起环形进度，横移超 8dp 取消转卡片横滑；
  * 状态反馈走浮岛上方短暂浮层，错误反馈停留更久不丢。
@@ -410,7 +409,7 @@ private fun ShuffleDeck(
                     // 显式演示会话内存喜欢，不报落库成功
                     onPreference(controller.current, true)
                     controller.like()
-                    viewModel.showNotice("演示喜欢已记下，共 ${controller.likedOutfits.size} 套。")
+                    viewModel.showNotice("演示喜欢已记下。")
                     viewModel.bumpVersion()
                 } else if (!viewModel.likeBusy) {
                     // 落库成功才进下一套并报已存到喜欢；
@@ -429,7 +428,7 @@ private fun ShuffleDeck(
                         if (ok) {
                             onPreference(outfitToLike, true)
                             controller.likeOutfit(outfitToLike)
-                            viewModel.showNotice("已存到喜欢，共 ${controller.likedOutfits.size} 套。")
+                            viewModel.showNotice("已存到喜欢。")
                         } else {
                             viewModel.showNotice("喜欢没存上，这套还在，可以再试一次。", isError = true)
                         }
@@ -437,7 +436,58 @@ private fun ShuffleDeck(
                     }
                 }
             }
+            SwipeDecision.NEXT -> {
+                // 中性换一套（Issue #601）：不写喜欢、不记喜好信号，
+                // 与跳过（不合口味）分开。
+                controller.nextOutfit()
+                viewModel.showNotice("已换下一套。")
+                viewModel.bumpVersion()
+            }
             SwipeDecision.NONE -> Unit
+        }
+    }
+
+    // 浮岛爱心真切换（Issue #601）：描边未喜欢、实心已喜欢，
+    // 点按只切换喜欢状态并停留原卡，不切卡。原卡上爱心已删，
+    // 今日页只留这一个爱心。
+    fun toggleLike() {
+        val persist = onToggleLikeOutfit
+        val target = !controller.currentLiked
+        if (persist == null) {
+            val saved = controller.toggleSaveCurrent()
+            viewModel.showNotice(
+                if (saved) "演示喜欢已记下。" else "已取消演示喜欢。",
+            )
+            viewModel.bumpVersion()
+        } else if (!viewModel.likeBusy && !viewModel.animating) {
+            viewModel.likeBusy = true
+            val outfitToToggle = controller.current
+            scope.launch {
+                val ok = try {
+                    persist(outfitToToggle, target)
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    false
+                }
+                viewModel.likeBusy = false
+                if (ok) {
+                    val saved = controller.setLiked(outfitToToggle, target)
+                    viewModel.showNotice(
+                        if (saved) "已存到喜欢。" else "已取消喜欢。",
+                    )
+                } else {
+                    viewModel.showNotice(
+                        if (target) {
+                            "喜欢没存上，这套还在，可以再试一次。"
+                        } else {
+                            "撤销没成功，这套还喜欢着，可以再试一次。"
+                        },
+                        isError = true,
+                    )
+                }
+                viewModel.bumpVersion()
+            }
         }
     }
 
@@ -628,60 +678,10 @@ private fun ShuffleDeck(
                             locked
                         }
                     },
-                    liked = controller.currentLiked,
-                    reduceMotion = reducedMotion,
-                    onLikeClick = {
-                        val persist = onToggleLikeOutfit
-                        val target = !controller.currentLiked
-                        if (persist == null) {
-                            val saved = controller.toggleSaveCurrent()
-                            viewModel.showNotice(
-                                if (saved) {
-                                    "演示喜欢已记下，共 ${controller.likedOutfits.size} 套。"
-                                } else {
-                                    "已从演示喜欢里拿掉这一套。"
-                                },
-                            )
-                            viewModel.bumpVersion()
-                        } else if (!viewModel.likeBusy) {
-                            viewModel.likeBusy = true
-                            val outfitToToggle = controller.current
-                            scope.launch {
-                                val ok = try {
-                                    persist(outfitToToggle, target)
-                                } catch (error: kotlinx.coroutines.CancellationException) {
-                                    throw error
-                                } catch (error: Exception) {
-                                    false
-                                }
-                                viewModel.likeBusy = false
-                                if (ok) {
-                                    val saved = controller.setLiked(outfitToToggle, target)
-                                    viewModel.showNotice(
-                                        if (saved) {
-                                            "已存到喜欢，共 ${controller.likedOutfits.size} 套。"
-                                        } else {
-                                            "已从喜欢里拿掉这一套。"
-                                        },
-                                    )
-                                } else {
-                                    viewModel.showNotice(
-                                        if (target) {
-                                            "喜欢没存上，这套还在，可以再试一次。"
-                                        } else {
-                                            "撤销没成功，这套还喜欢着，可以再试一次。"
-                                        },
-                                        isError = true,
-                                    )
-                                }
-                                viewModel.bumpVersion()
-                            }
-                        }
-                    },
                 )
             }
         }
-        // 玻璃浮岛三按钮（Issue #536 C1+C3）：状态反馈走顶部
+        // 玻璃浮岛四按钮（Issue #536 C1+C3 形态、#601 爱心语义）：状态反馈走顶部
         // 浮层（#547），浮岛上方不再预留 44dp 槽。
         Box(
             modifier = Modifier
@@ -694,13 +694,15 @@ private fun ShuffleDeck(
             ShuffleGlassIsland(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 showTryOn = onOpenTryOn != null,
+                liked = controller.currentLiked,
                 heartJumpSeq = heartJumpSeq,
                 reduceMotion = reducedMotion,
                 onSkip = { advance(SwipeDecision.SKIP) },
-                onLike = {
+                onToggleLike = {
                     heartJumpSeq++
-                    advance(SwipeDecision.LIKE)
+                    toggleLike()
                 },
+                onNext = { advance(SwipeDecision.NEXT) },
                 onTryOn = { onOpenTryOn?.invoke(controller.current) },
             )
         }
@@ -708,20 +710,23 @@ private fun ShuffleDeck(
 }
 
 /**
- * 玻璃浮岛（Issue #536 C1）：近不透明材质加描边，不上
- * Backdrop 模糊；跳过/喜欢 52 玻璃圆钮，中间试穿 170x64
- * 主色胶囊，一个主按钮。微动效只 transform（C3）：圆钮
- * 按压缩 0.96、胶囊按压缩 0.98、弹簧回弹、爱心跳 220ms；
- * reduce-motion 直切不播。无试穿入口时岛只剩两圆钮居中。
+ * 玻璃浮岛（Issue #536 C1 形态、#601 爱心语义）：近不透明
+ * 材质加描边，不上 Backdrop 模糊；跳过/爱心 52 玻璃圆钮、
+ * 试穿 108x64 主色胶囊（唯一主按钮）、下一套 68x52 文字
+ * 胶囊。爱心只切换喜欢并停留，下一套只中性切卡。微动效
+ * 只 transform（C3）：圆钮按压缩 0.96、胶囊按压缩 0.98、
+ * 弹簧回弹、爱心跳 220ms；reduce-motion 直切不播。
  */
 @Composable
 private fun ShuffleGlassIsland(
     modifier: Modifier = Modifier,
     showTryOn: Boolean,
+    liked: Boolean,
     heartJumpSeq: Int,
     reduceMotion: Boolean,
     onSkip: () -> Unit,
-    onLike: () -> Unit,
+    onToggleLike: () -> Unit,
+    onNext: () -> Unit,
     onTryOn: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
@@ -787,12 +792,13 @@ private fun ShuffleGlassIsland(
             )
         }
         ShuffleIslandCircleButton(
-            description = "喜欢这套搭配，存下来并看下一套",
+            description = if (liked) "已喜欢，点按取消喜欢" else "喜欢这套搭配",
+            selected = liked,
             container = colors.surface.copy(
                 alpha = WenwenTokens.Alpha.shuffleIslandBackground,
             ),
             reduceMotion = reduceMotion,
-            onClick = onLike,
+            onClick = onToggleLike,
         ) {
             val heartScale = remember { Animatable(1f) }
             LaunchedEffect(heartJumpSeq) {
@@ -805,9 +811,11 @@ private fun ShuffleGlassIsland(
                 }
             }
             Icon(
-                painterResource(R.drawable.ic_like_filled),
+                painterResource(
+                    if (liked) R.drawable.ic_like_filled else R.drawable.ic_like,
+                ),
                 contentDescription = null,
-                tint = colors.accent,
+                tint = if (liked) colors.accent else colors.textPrimary,
                 modifier = Modifier
                     .size(WenwenTokens.Shuffle.actionIconSize)
                     .graphicsLayer {
@@ -816,12 +824,70 @@ private fun ShuffleGlassIsland(
                     },
             )
         }
+        ShuffleIslandNextCapsule(
+            reduceMotion = reduceMotion,
+            onClick = onNext,
+        )
+    }
+}
+
+/** 下一套独立按钮（Issue #601）：只中性切卡，不写喜欢、不记信号。 */
+@Composable
+private fun ShuffleIslandNextCapsule(
+    reduceMotion: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalWenwenColors.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion) {
+            WenwenTokens.Motion.shufflePressScaleCapsule
+        } else {
+            1f
+        },
+        animationSpec = WenwenMotion.shufflePressSpec(reduceMotion),
+        label = "shuffleIslandNextPress",
+    )
+    Box(
+        modifier = Modifier
+            .size(
+                width = WenwenTokens.Shuffle.islandNextWidth,
+                height = WenwenTokens.Shuffle.islandButtonSize,
+            )
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(WenwenTokens.Radius.capsule)
+            .background(
+                colors.surface.copy(
+                    alpha = WenwenTokens.Alpha.shuffleIslandBackground,
+                ),
+            )
+            .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.capsule)
+            .clickable(interactionSource = interaction, indication = null) {
+                onClick()
+            }
+            .semantics {
+                role = Role.Button
+                contentDescription = "下一套，只换一套看，不记喜欢或跳过"
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "下一套",
+            style = WenwenTokens.Typography.captionStrong,
+            color = colors.textPrimary,
+            maxLines = 1,
+        )
     }
 }
 
 @Composable
 private fun ShuffleIslandCircleButton(
     description: String,
+    selected: Boolean = false,
     container: Color,
     reduceMotion: Boolean,
     onClick: () -> Unit,
@@ -854,6 +920,7 @@ private fun ShuffleIslandCircleButton(
             }
             .semantics {
                 role = Role.Button
+                this.selected = selected
                 contentDescription = description
             },
         contentAlignment = Alignment.Center,
@@ -925,9 +992,6 @@ private fun ShuffleCard(
     lockedSlots: Set<Int>,
     onItemClick: (Int) -> Unit,
     onItemLongPress: (Int) -> Boolean?,
-    liked: Boolean,
-    reduceMotion: Boolean = false,
-    onLikeClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     Column(
@@ -967,9 +1031,6 @@ private fun ShuffleCard(
             embeddedInToday = embeddedInToday,
             photoFileFor = photoFileFor,
             photoHashForItem = photoHashForItem,
-            liked = liked,
-            reduceMotion = reduceMotion,
-            onLikeClick = onLikeClick,
         )
         ShuffleItemStrip(
             items = outfit.items,
@@ -991,9 +1052,6 @@ private fun ShuffleHeroPhoto(
     embeddedInToday: Boolean = false,
     photoFileFor: (String) -> java.io.File? = { null },
     photoHashForItem: (String) -> String? = { null },
-    liked: Boolean,
-    reduceMotion: Boolean = false,
-    onLikeClick: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     // 演示素材只对应第一套的五件单品组合，锁定换件后不再冒充整套效果
@@ -1073,53 +1131,6 @@ private fun ShuffleHeroPhoto(
                 color = colors.textPrimary,
                 maxLines = 1,
             )
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(
-                        x = WenwenTokens.Shuffle.likeButtonOffsetX,
-                        y = WenwenTokens.Shuffle.likeButtonOffsetY,
-                    )
-                .size(WenwenTokens.Size.touchLarge)
-                .clickable { onLikeClick() }
-                .semantics {
-                    role = Role.Button
-                    selected = liked
-                    contentDescription = if (liked) {
-                        "已喜欢，点按取消喜欢"
-                    } else {
-                        "喜欢这套搭配"
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            // 收藏圆形托底对齐设计图，亮色白托、暗色深托
-            val likeScale = rememberExpressivePulseScale(
-                active = liked,
-                peak = WenwenTokens.Motion.expressivePeakIcon,
-                reduceMotion = reduceMotion,
-                pulseOnActivateOnly = true,
-            )
-            Box(
-                modifier = Modifier
-                    .size(WenwenTokens.Shuffle.likeCircleSize)
-                    .graphicsLayer {
-                        scaleX = likeScale
-                        scaleY = likeScale
-                    }
-                    .clip(WenwenTokens.Radius.capsule)
-                    .background(colors.surface.copy(alpha = WenwenTokens.Alpha.shuffleLikeButtonBackground))
-                    .border(1.dp, colors.outlineStrong, WenwenTokens.Radius.capsule),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_like_filled),
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(WenwenTokens.Size.iconSmall),
-                )
-            }
         }
     }
 }

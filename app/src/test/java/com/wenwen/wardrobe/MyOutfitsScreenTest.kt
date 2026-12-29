@@ -150,6 +150,9 @@ class MyOutfitsScreenTest {
         var removed: String? = null
         setScreen(onRemoveFavorite = { removed = it })
         composeRule.onNodeWithText("这套里有单品已删除").assertExists()
+        // 卡面爱心纯展示（Issue #601）：移除只走详情浮层文字按钮
+        composeRule.onNodeWithContentDescription("驼色大衣通勤，有单品已删除，可移除收藏")
+            .performClick()
         composeRule.onNodeWithContentDescription("移除收藏，驼色大衣通勤").performClick()
         assertEquals("outfit-coat-commute", removed)
     }
@@ -175,6 +178,7 @@ class MyOutfitsScreenTest {
         )
         composeRule.onNodeWithText("收藏 1 套 · 喜欢 0 套").assertExists()
         composeRule.onNodeWithText("演示数据").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("我的搭配").performClick()
         composeRule.onNodeWithContentDescription("移除收藏，我的搭配").performClick()
         assertEquals("real-1", removed)
     }
@@ -207,6 +211,7 @@ class MyOutfitsScreenTest {
         )
         composeRule.onNodeWithText("羊绒大衣搭配").assertExists()
         composeRule.onNodeWithText("演示数据").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("针织开衫搭配").performClick()
         composeRule.onNodeWithContentDescription("移除喜欢，针织开衫搭配").performClick()
         assertEquals("liked-2", removed)
         // 不做乐观删除
@@ -263,8 +268,8 @@ class MyOutfitsScreenTest {
             .performTouchInput { longClick() }
         composeRule.onNodeWithContentDescription("奶白针织日常预览").assertExists()
         composeRule.onNodeWithContentDescription("试穿，奶白针织日常").assertExists()
-        // 卡上爱心与预览移除同名语义，预览按钮是第二个节点
-        composeRule.onAllNodesWithContentDescription("移除收藏，奶白针织日常")[1]
+        // 移除只在预览浮层（Issue #601），卡面无移除热区
+        composeRule.onAllNodesWithContentDescription("移除收藏，奶白针织日常")[0]
             .performClick()
         assertEquals("outfit-knit-daily", removed)
     }

@@ -229,11 +229,16 @@ class Shuffle536Test {
             .assertWidthIsEqualTo(52.dp)
             .assertHeightIsEqualTo(52.dp)
         composeRule
-            .onNodeWithContentDescription("喜欢这套搭配，存下来并看下一套")
+            .onNodeWithContentDescription("喜欢这套搭配")
             .assertWidthIsEqualTo(52.dp)
             .assertHeightIsEqualTo(52.dp)
+        composeRule
+            .onNodeWithContentDescription("下一套，只换一套看，不记喜欢或跳过")
+            .assertWidthIsEqualTo(68.dp)
+            .assertHeightIsEqualTo(52.dp)
+        composeRule.onNodeWithText("下一套").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("试穿这套，带当前搭配进试穿")
-            .assertWidthIsEqualTo(170.dp)
+            .assertWidthIsEqualTo(108.dp)
             .assertHeightIsEqualTo(64.dp)
         composeRule.onNodeWithText("试穿这套").assertIsDisplayed()
         composeRule.onNodeWithText("锁定单品").assertDoesNotExist()
@@ -243,7 +248,7 @@ class Shuffle536Test {
     @Test fun errorNoticeStaysLongerAndIsNotDropped() {
         setShuffle(onToggleLikeOutfit = { _, _ -> false })
         composeRule
-            .onNodeWithContentDescription("喜欢这套搭配，存下来并看下一套")
+            .onNodeWithContentDescription("喜欢这套搭配")
             .performClick()
         composeRule.waitForIdle()
         composeRule

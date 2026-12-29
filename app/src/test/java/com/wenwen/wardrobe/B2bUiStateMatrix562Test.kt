@@ -277,7 +277,7 @@ class B2bUiStateMatrix562Test {
         assertEquals(listOf(WenwenRoute.Import, WenwenRoute.Wardrobe), routes)
     }
 
-    @Test fun todayLikeRecordsPositivePreferenceSignal() {
+    @Test fun todayHeartTogglesStayAndNextIsNeutral() {
         val preferences = mutableListOf<Pair<String, Boolean>>()
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
@@ -293,12 +293,21 @@ class B2bUiStateMatrix562Test {
                 )
             }
         }
+        // 爱心只切换喜欢并停留（Issue #601），不记喜好信号、不切卡
         composeRule
-            .onNodeWithContentDescription("喜欢这套搭配，存下来并看下一套")
+            .onNodeWithContentDescription("喜欢这套搭配")
             .performClick()
         composeRule.waitForIdle()
-        assertTrue(preferences.isNotEmpty())
-        assertEquals(demoShuffleOutfits.first().id to true, preferences.first())
+        composeRule
+            .onNodeWithContentDescription("已喜欢，点按取消喜欢")
+            .assertIsDisplayed()
+        assertTrue(preferences.isEmpty())
+        // 下一套只中性切卡，同样不记信号
+        composeRule
+            .onNodeWithContentDescription("下一套，只换一套看，不记喜欢或跳过")
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(preferences.isEmpty())
     }
 
     // ---- Artwork 输入契约 ----
