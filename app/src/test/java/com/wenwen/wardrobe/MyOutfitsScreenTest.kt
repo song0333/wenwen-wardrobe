@@ -211,7 +211,8 @@ class MyOutfitsScreenTest {
         )
         composeRule.onNodeWithText("羊绒大衣搭配").assertExists()
         composeRule.onNodeWithText("演示数据").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("针织开衫搭配").performClick()
+        composeRule.onNodeWithContentDescription("针织开衫搭配，有单品已删除，可移除喜欢")
+            .performClick()
         composeRule.onNodeWithContentDescription("移除喜欢，针织开衫搭配").performClick()
         assertEquals("liked-2", removed)
         // 不做乐观删除
