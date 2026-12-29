@@ -335,7 +335,7 @@ class SettingsDetailScreenTest {
         // 底栏材质两行可选（Issue #613），默认贴底栏选中。
         composeRule.onNodeWithContentDescription("贴底栏，固定在底部")
             .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("悬浮胶囊，半透明，内容从下面透出")
+        composeRule.onNodeWithContentDescription("悬浮胶囊，悬浮在内容上方")
             .performScrollTo().performClick()
         assertEquals(
             com.wenwen.wardrobe.ui.theme.BottomBarStyle.Glass,
