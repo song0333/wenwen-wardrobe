@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "issue": "#387",
   "sourceBaseSha": "e80087a88cdb86c719593c9e7d1f8ed04b294b01",
-  "expectedImageCount": 214,
+  "expectedImageCount": 222,
   "coreGateCount": 70,
   "environment": {
     "sdk": 34,
@@ -1896,6 +1896,118 @@
       "height": 800
     },
     {
+      "path": "app/src/test/screenshots/top-notice-error-dark.png",
+      "producer": "ScreenshotTest.topNoticeErrorDark",
+      "group": "组件",
+      "theme": "dark",
+      "riskTags": [
+        "overlay"
+      ],
+      "origin": "newly-added",
+      "correction": "新增（#631）：顶部浮层错误档语义徽章亮暗",
+      "sha256": "348bf5a113c11b276e6a3e9a2721ef79a6df46c909df1779ff8fabbf94e69659",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/top-notice-error-light.png",
+      "producer": "ScreenshotTest.topNoticeErrorLight",
+      "group": "组件",
+      "theme": "light",
+      "riskTags": [
+        "overlay"
+      ],
+      "origin": "newly-added",
+      "correction": "新增（#631）：顶部浮层错误档语义徽章亮暗",
+      "sha256": "dbe4145859ebe57227e4505bb4084a4d4dced2d5891a5c73da3fd0db6b51dd71",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/top-notice-info-dark.png",
+      "producer": "ScreenshotTest.topNoticeInfoDark",
+      "group": "组件",
+      "theme": "dark",
+      "riskTags": [
+        "overlay"
+      ],
+      "origin": "newly-added",
+      "correction": "新增（#631）：顶部浮层信息档语义徽章亮暗",
+      "sha256": "7c203c669876988204e2a342463f601c799617d32d2ba28f46405273ac522cde",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/top-notice-info-light.png",
+      "producer": "ScreenshotTest.topNoticeInfoLight",
+      "group": "组件",
+      "theme": "light",
+      "riskTags": [
+        "overlay"
+      ],
+      "origin": "newly-added",
+      "correction": "新增（#631）：顶部浮层信息档语义徽章亮暗",
+      "sha256": "596967d4b8ad5905150304f12932a9b8a697181db74550831af85c7c066355b7",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/top-notice-progress-dark.png",
+      "producer": "ScreenshotTest.topNoticeProgressDark",
+      "group": "组件",
+      "theme": "dark",
+      "riskTags": [
+        "overlay"
+      ],
+      "origin": "newly-added",
+      "correction": "新增（#631）：顶部浮层进度档语义徽章亮暗",
+      "sha256": "b648661e29abceeb9e7d139070960186089d3b1ef13768051ba0a78f8d50a1ed",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/top-notice-progress-light.png",
+      "producer": "ScreenshotTest.topNoticeProgressLight",
+      "group": "组件",
+      "theme": "light",
+      "riskTags": [
+        "overlay"
+      ],
+      "origin": "newly-added",
+      "correction": "新增（#631）：顶部浮层进度档语义徽章亮暗",
+      "sha256": "8a602fb6acb3fe78c08f5edab1a25ac674af73cfb50b308a87f77ada9c411e79",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/top-notice-success-dark.png",
+      "producer": "ScreenshotTest.topNoticeSuccessDark",
+      "group": "组件",
+      "theme": "dark",
+      "riskTags": [
+        "overlay"
+      ],
+      "origin": "newly-added",
+      "correction": "新增（#631）：顶部浮层成功档语义徽章亮暗",
+      "sha256": "d240013de1d9a50e31399b8fdf3882cf65bab51a2b71d73c6d51f279d092aff5",
+      "width": 361,
+      "height": 800
+    },
+    {
+      "path": "app/src/test/screenshots/top-notice-success-light.png",
+      "producer": "ScreenshotTest.topNoticeSuccessLight",
+      "group": "组件",
+      "theme": "light",
+      "riskTags": [
+        "overlay"
+      ],
+      "origin": "newly-added",
+      "correction": "新增（#631）：顶部浮层成功档语义徽章亮暗",
+      "sha256": "f90d920d9f6da70cc3e0f73b1fb78fb129be0886e3759b47dcb78b40cbe2b9d8",
+      "width": 361,
+      "height": 800
+    },
+    {
       "path": "app/src/test/screenshots/tryon-confirm-dark.png",
       "producer": "ScreenshotTest.tryOnConfirmDark",
       "group": "试穿",
@@ -2153,7 +2265,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#446）：回 App 试穿就绪横幅",
-      "sha256": "1a5b29bb6c2d87ecf9cb3a51ed94f3cf5ea8bcdd388dfcdaa40b5b94b9ff5f1f",
+      "sha256": "ae31d68e1f64c41c83c905a519363618d9e328431e8db6ba6452a42b56739114",
       "width": 361,
       "height": 800
     },
@@ -2165,7 +2277,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#446）：回 App 试穿就绪横幅",
-      "sha256": "b9f8550ae4965dab63e848d809aa5f7910bbe447a9af4abfd7a0538ffd5a4023",
+      "sha256": "014ac66d904f25f6453b4c5a1d7353207c407fccbf0e3f6e3b2af051b301499a",
       "width": 361,
       "height": 800
     },
