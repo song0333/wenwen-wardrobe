@@ -990,15 +990,17 @@ object WenwenTokens {
         val pressRingSize: Dp = 36.dp       // 长按环形进度直径，居中压单品图（Issue #536）
         val pressRingStroke: Dp = 3.dp      // 长按环形进度描边宽（Issue #536）
         val actionIconSize: Dp = 22.dp      // 浮岛圆钮图标本体
-        // 玻璃浮岛三按钮（Issue #536 用户定版 C1）：跳过/喜欢
-        // 52 圆钮加试穿 170x64 主色胶囊，岛内边距与间距使
-        // 三钮总宽贴合 361 视口内容宽 329。
-        val islandButtonSize: Dp = 52.dp    // 跳过/喜欢玻璃圆钮直径
-        val islandTryOnWidth: Dp = 170.dp   // 试穿主色胶囊宽
+        // 玻璃浮岛四按钮（Issue #536 C1 形态、#601 爱心语义）：
+        // 跳过/爱心 52 圆钮、试穿 108x64 主色胶囊、下一套
+        // 68x52 文字胶囊；总宽 52+108+52+68+7*3+10*2=321，
+        // 贴合 361 视口内容宽 329，试穿仍是唯一主按钮。
+        val islandButtonSize: Dp = 52.dp    // 跳过/爱心玻璃圆钮直径
+        val islandTryOnWidth: Dp = 108.dp   // 试穿主色胶囊宽
         val islandTryOnHeight: Dp = 64.dp   // 试穿主色胶囊高
-        val islandPaddingH: Dp = 12.dp      // 浮岛左右内距
+        val islandNextWidth: Dp = 68.dp     // 下一套文字胶囊宽
+        val islandPaddingH: Dp = 10.dp      // 浮岛左右内距
         val islandPaddingV: Dp = 8.dp       // 浮岛上下内距，岛高 80
-        val islandGap: Dp = 12.dp           // 浮岛三钮间距
+        val islandGap: Dp = 7.dp            // 浮岛四钮间距
         val islandCornerRadius: Dp = 40.dp  // 浮岛圆角，半高全圆
         val islandShadowElevation: Dp = 6.dp // 浮岛阴影高度，透明度取 Alpha.cardShadow
         val finishedIconHolderSize: Dp = 64.dp // 完成卡图标托底直径

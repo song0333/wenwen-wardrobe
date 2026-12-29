@@ -196,7 +196,7 @@ class ShuffleSelectorHostScreenTest {
     fun hostShuffleLikePersistsAndUndoUpdates() {
         val outfits = setHost(WenwenRoute.Shuffle, realItems())
         waitForText("我的针织衫")
-        // 卡内爱心喜欢当前套不换卡，落库成功才报已存到喜欢
+        // 浮岛爱心喜欢当前套不换卡（Issue #601），落库成功才报已存到喜欢
         composeRule.onNodeWithContentDescription("喜欢这套搭配").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             outfits.outfits.value.count { it.isLiked } == 1
@@ -205,7 +205,7 @@ class ShuffleSelectorHostScreenTest {
         assertEquals(5, saved.itemIds.size)
         assertTrue(saved.itemIds.all { it.startsWith("r-") })
         assertEquals(false, saved.isFavorite)
-        waitForText("已存到喜欢，共 1 套。")
+        waitForText("已存到喜欢。")
 
         // 再点爱心撤销喜欢，只改标记不删记录
         composeRule.onNodeWithContentDescription("已喜欢，点按取消喜欢")
@@ -214,7 +214,7 @@ class ShuffleSelectorHostScreenTest {
             outfits.outfits.value.count { it.isLiked } == 0
         }
         assertEquals(1, outfits.outfits.value.size)
-        waitForText("已从喜欢里拿掉这一套。")
+        waitForText("已取消喜欢。")
     }
 
     @Test
@@ -232,7 +232,7 @@ class ShuffleSelectorHostScreenTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             outfits.outfits.value.count { it.isLiked } == 1
         }
-        waitForText("已存到喜欢，共 1 套。")
+        waitForText("已存到喜欢。")
     }
 
     @Test

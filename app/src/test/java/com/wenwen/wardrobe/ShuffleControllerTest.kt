@@ -59,6 +59,20 @@ class ShuffleControllerTest {
         assertTrue(controller.likedOutfits.isEmpty())
     }
 
+    @Test fun nextOutfitAdvancesWithoutSkipOrLike() {
+        // 下一套中性切卡（Issue #601）：不记跳过、不存喜欢
+        val controller = ShuffleController(demoShuffleOutfits)
+        assertTrue(controller.nextOutfit())
+        assertEquals("2 / 6", controller.pageLabel)
+        assertEquals(0, controller.skippedCount)
+        assertEquals(0, controller.consecutiveSkips)
+        assertTrue(controller.likedOutfits.isEmpty())
+        repeat(4) { assertTrue(controller.nextOutfit()) }
+        assertFalse(controller.nextOutfit())
+        assertTrue(controller.finished)
+        assertEquals(0, controller.skippedCount)
+    }
+
     @Test fun lockedItemStaysWhileOthersChange() {
         val controller = ShuffleController(demoShuffleOutfits)
         controller.selectSlot(0)

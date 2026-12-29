@@ -30,7 +30,7 @@ sealed interface ShuffleUiState {
 }
 
 /** 滑动判定结果。左滑跳过、右滑喜欢，未过阈值弹回。 */
-enum class SwipeDecision { SKIP, LIKE, NONE }
+enum class SwipeDecision { SKIP, LIKE, NEXT, NONE }
 
 /**
  * 滑动判定，纯逻辑方便单元测试（Issue #386）。
@@ -176,7 +176,7 @@ class ShuffleController(outfits: List<TodayOutfit>) {
     /** 当前套是否已存到喜欢。按单品组合判重，锁定混搭也算一套。 */
     val currentLiked: Boolean get() = liked.any { sameOutfit(it, current) }
 
-    /** 卡片右上角爱心：存下或取消存下当前套，不进下一张。返回存下后的状态。 */
+    /** 浮岛爱心：存下或取消存下当前套，不进下一张（Issue #601）。返回存下后的状态。 */
     fun toggleSaveCurrent(): Boolean {
         val snapshot = current
         val existing = liked.indexOfFirst { sameOutfit(it, snapshot) }
@@ -232,6 +232,15 @@ class ShuffleController(outfits: List<TodayOutfit>) {
         if (finished) return false
         skippedCount++
         consecutiveSkips++
+        return advance()
+    }
+
+    /**
+     * 中性看下一套（Issue #601）：只推进牌组，不写喜欢、
+     * 不记跳过计数与喜好信号。刷完进入完成态返回 false。
+     */
+    fun nextOutfit(): Boolean {
+        if (finished) return false
         return advance()
     }
 

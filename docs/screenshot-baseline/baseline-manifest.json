@@ -1335,7 +1335,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE=12月21日 星期一",
-      "sha256": "592613812b532aca5a14654352f5002749f612b0c926c156c17e47e02a22e8d2",
+      "sha256": "08cccadd684444e86e19a1ac091faf4ca338ecd017d11fab072487073977b171",
       "width": 361,
       "height": 800
     },
@@ -1350,7 +1350,7 @@
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.SCAFFOLD_DATE_LINE=12月21日 星期一",
       "correction": "冻结纠正：差 175819px（60.9%），旧图为更早版式加 12月20日，与现行版式及 scaffold-dark 不一致",
-      "sha256": "bcd413296303ef34d8eae8ec06d14d4ca729c5a88c14b678e3c487e0c9964255",
+      "sha256": "d5258ed3897ad11034e3a8e73aa9d1b9e3e6b2d00e5128112cb5a7a0557cc1d5",
       "width": 361,
       "height": 800
     },
@@ -1429,7 +1429,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "cb7690f052d38bc180028f8ab7717f54c584ae50cb743e74dd68377dcd0eb4fe",
+      "sha256": "f58f00012cef860335a128a5fa4aedf5d05bad95ca69915e53115fc78a5fa7e3",
       "width": 361,
       "height": 800
     },
@@ -1440,7 +1440,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "ddda8c94844d52b3655b546e9140eda86074eca3b90bedafd61074e830cb797f",
+      "sha256": "5b52442ac40d8449b60eb7a6be2b787768877102e84af7ec0a33b39ce9cc2fd3",
       "width": 361,
       "height": 800
     },
@@ -1496,7 +1496,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "2f39d88fcaed0afeec69ddb535751b5ef1b01bf0d3a3ed04befe7142cad7d7cb",
+      "sha256": "5a0027fea2ec6b6ec5bd4a1fd18e993cef5fe7bfe130959f9f42d048efe13684",
       "width": 361,
       "height": 800
     },
@@ -1507,7 +1507,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "68109bcda90792a404a4920bce43e2211e6a2aeab108bcbd05b22ecb2cc024f4",
+      "sha256": "0b97a1687dcd0a4c3b4d6077833671c69a04c461939323f89242c6cf9b75f2ad",
       "width": 361,
       "height": 800
     },
@@ -1652,7 +1652,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "2dded9d0bc9dc329bdb839ac1ba98c5b769fe0b500d3ed7e05d22ee05074a0ed",
+      "sha256": "e5441ce1b8ed525b546d5f11f0e955e440f844df5dc7bfd3edb66e4a1b08dd53",
       "width": 361,
       "height": 800
     },
@@ -1667,7 +1667,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "ad74e9eaad74f233acb9a6740a94eaaa4cba8210ad75e97bff96e53242ecae1f",
+      "sha256": "0a232a38b176458b25ed469f6aac9082b9f89f7120f315580473958fee087071",
       "width": 361,
       "height": 800
     },
@@ -1737,7 +1737,7 @@
       ],
       "origin": "newly-added",
       "fixture": "contentFontScalePercent=140",
-      "sha256": "79deba144ddd964aec7417b231a4f6005ffcd28405301db53efb5fc3ad4e3f94",
+      "sha256": "824b587380b4c95749df03ab9ceb841d6dd7320836f446193b66fcd708ac86a2",
       "width": 361,
       "height": 800
     },
@@ -1751,7 +1751,7 @@
       ],
       "origin": "newly-added",
       "fixture": "contentFontScalePercent=140",
-      "sha256": "d4b0703f9cc96a7463cc51f5a0e1a18cc384ce4223f6f05dfbc0fa3a6d90c785",
+      "sha256": "69261f21a690a8d4c27864c4482422b7f0091b5c68f7c70d617f1bf0752ab4ae",
       "width": 361,
       "height": 800
     },
@@ -1765,7 +1765,7 @@
         "date-sensitive"
       ],
       "origin": "newly-added",
-      "sha256": "ebf77d654294eb56dffa5ff6b3a4a8e019cf286bd715ef539f23fb3ef8a39a39",
+      "sha256": "387a47764c3ea46fd92e6d153a78eb482eb9a97fa26fb6b2e540c817563d3fee",
       "width": 361,
       "height": 800
     },
@@ -1779,7 +1779,7 @@
         "date-sensitive"
       ],
       "origin": "newly-added",
-      "sha256": "9f0f6e5abc2211554d63d2ec80af470b9278b825ac15e26c8ffe966af6cc56ff",
+      "sha256": "283e65f2f15f2c39d972740618e82f292354b409464ca435663b288c4c048d3f",
       "width": 361,
       "height": 800
     },
@@ -1823,7 +1823,7 @@
       "riskTags": [],
       "origin": "issue-536",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "9b0cfeedd732985e618552c037f4a3d1b16468a0ee6bdc92fa02fa2ba9dff2b3",
+      "sha256": "f4664885fceaa947f4463e51a063d94fe529af0a28e51ddc9f7ea733a345fe97",
       "width": 361,
       "height": 800
     },
@@ -1835,7 +1835,7 @@
       "riskTags": [],
       "origin": "issue-536",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "6849a0941b0d9b8dc3c21e9d5cd62bda23bb3359f70976fda4fa2d28947b5d1a",
+      "sha256": "6236c785158817b23a99d4facab60490be19123a4e31024a0753cceb31cd28c6",
       "width": 361,
       "height": 800
     },
@@ -1849,7 +1849,7 @@
       ],
       "origin": "issue-536",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "b8bdce8bde1543621853c12775029218a1bac9dd106c8d7f39aed5149441adf7",
+      "sha256": "f6cb8eab049be9d128e8a41e1e4a4dc3f07fdadc59aef475a2aafa925c871157",
       "width": 361,
       "height": 800
     },
@@ -1863,7 +1863,7 @@
       ],
       "origin": "issue-536",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "7e9044125355a3e5710fc69f700668987c2f9ddf4a321083ca2e603b75cde335",
+      "sha256": "c9138f306624307d1303f376a1406bbc7dbb259fe0094006171541adc0568e8b",
       "width": 361,
       "height": 800
     },
@@ -1877,7 +1877,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "157a30740d39422dd6fd316f017e583c498a637009e9aa5d26285e112fec8541",
+      "sha256": "5fc4c57437b331ba763488a1a7e302826acaf188578a61d2ba95612ef079e0b7",
       "width": 361,
       "height": 800
     },
@@ -1891,7 +1891,7 @@
       ],
       "origin": "existing",
       "fixture": "ScreenshotBaselineEnvironment.FIXED_DATE_LINE=12月20日 星期日",
-      "sha256": "0503f207f224576911652dcc66ab6cdfaf90c36fa57fd76e24f04791f9ad2120",
+      "sha256": "75510c388ce890d77383f1ab29c799cfce5e34683058a041c050be0db3ff6eb3",
       "width": 361,
       "height": 800
     },

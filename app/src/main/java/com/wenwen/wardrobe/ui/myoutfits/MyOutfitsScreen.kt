@@ -83,8 +83,9 @@ import kotlin.math.abs
 /**
  * 心动搭配（Issue #523，原搭配收藏改名）：二级标题降档与返回对齐，
  * 收藏的/喜欢的分段吸顶（标题与分段在网格外固定，网格在下方滚动），
- * 双列错落瀑布流卡只留封面、短标题、日期与爱心；删单品名堆叠与
- * 重复大图，移除降权重为卡上爱心。点卡进详情浮层（封面加单品条），
+ * 双列错落瀑布流卡只留封面、短标题、日期与展示态爱心；删单品名
+ * 堆叠与重复大图。爱心只表已心动状态不可点（Issue #601），移除
+ * 只走详情/预览浮层文字按钮并保留撤销。点卡进详情浮层（封面加单品条），
  * 长按大图预览；试穿只从详情/预览进，不再点卡直跳（父项 #519）。
  * 收藏与喜欢数据双列表不合并，切分段只换页内状态不进返回栈。
  */
@@ -283,7 +284,6 @@ fun MyOutfitsScreen(
                     segment = segment,
                     isDemo = isDemo,
                     photoFileFor = photoFileFor,
-                    removing = card.id in removingIds,
                     onOpenDetail = {
                         overlayViewModel.openDetail(card.id)
                         onViewOutfitCover(card.id, card.coverPhotoHash)
@@ -292,7 +292,6 @@ fun MyOutfitsScreen(
                         overlayViewModel.openPreview(card.id)
                         onViewOutfitCover(card.id, card.coverPhotoHash)
                     },
-                    onRemove = { remove(card) },
                 )
             }
         }
@@ -472,10 +471,8 @@ private fun SavedOutfitCard(
     segment: SavedOutfitSegment,
     isDemo: Boolean,
     photoFileFor: (String) -> File?,
-    removing: Boolean,
     onOpenDetail: () -> Unit,
     onLongPressPreview: () -> Unit,
-    onRemove: () -> Unit,
 ) {
     val colors = LocalWenwenColors.current
     val haptic = LocalHapticFeedback.current
@@ -551,21 +548,19 @@ private fun SavedOutfitCard(
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
-                // 爱心移除降权重（Issue #523）：小粉心加 44dp 热区，
-                // 移除后撤销条兜底，不再整行粉色按钮。
+                // 展示态爱心（Issue #601）：无托底、无热区、不可点，
+                // 只表示这套已在心动里；点按落到卡面进详情，
+                // 移除只走浮层文字按钮。容器保留 44dp 高度不改卡高。
                 Box(
-                    Modifier.size(WenwenTokens.Spacing.minTouchTarget)
-                        .clip(WenwenTokens.Radius.capsule)
-                        .clickable(enabled = !removing) { onRemove() }
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "$removeLabel，${card.name}"
-                        },
+                    Modifier.size(WenwenTokens.Spacing.minTouchTarget),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_like_filled),
-                        contentDescription = null,
+                        contentDescription = when (segment) {
+                            SavedOutfitSegment.Favorites -> "已收藏"
+                            SavedOutfitSegment.Likes -> "已喜欢"
+                        },
                         tint = colors.accent,
                         modifier = Modifier.size(WenwenTokens.Size.iconMedium),
                     )

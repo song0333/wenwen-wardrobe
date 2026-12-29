@@ -134,6 +134,12 @@ class FavoritesHostScreenTest {
         }
     }
 
+    /** 移除只走详情浮层文字按钮（Issue #601）：先点卡开浮层。 */
+    private fun removeFavoriteViaOverlay(cardDescription: String = "我的搭配") {
+        composeRule.onNodeWithContentDescription(cardDescription).performClick()
+        composeRule.onNodeWithContentDescription("移除收藏，我的搭配").performClick()
+    }
+
     private fun waitForText(text: String) {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
@@ -220,7 +226,7 @@ class FavoritesHostScreenTest {
         val outfits = FakeOutfitRepository(listOf(favoriteOutfit(isLiked = true)))
         setHost(items, outfits)
         waitForText("我的搭配")
-        composeRule.onNodeWithContentDescription("移除收藏，我的搭配").performClick()
+        removeFavoriteViaOverlay()
         waitForText("收藏 0 套 · 喜欢 1 套")
         val stored = outfits.outfits.value.single()
         assertFalse(stored.isFavorite)
@@ -241,11 +247,11 @@ class FavoritesHostScreenTest {
         outfits.failNextUpdate = true
         setHost(items, outfits)
         waitForText("我的搭配")
-        composeRule.onNodeWithContentDescription("移除收藏，我的搭配").performClick()
+        removeFavoriteViaOverlay()
         waitForText("移除没成功，这套还在收藏里，可以再试一次。")
         composeRule.onNodeWithContentDescription("我的搭配").assertExists()
         assertTrue(outfits.outfits.value.single().isFavorite)
-        composeRule.onNodeWithContentDescription("移除收藏，我的搭配").performClick()
+        removeFavoriteViaOverlay()
         waitForText("收藏 0 套 · 喜欢 0 套")
         assertFalse(outfits.outfits.value.single().isFavorite)
     }
@@ -258,8 +264,7 @@ class FavoritesHostScreenTest {
         )
         setHost(items, outfits)
         waitForText("这套里有单品已删除")
-        composeRule.onNodeWithContentDescription("移除收藏，我的搭配")
-            .performClick()
+        removeFavoriteViaOverlay("我的搭配，有单品已删除，可移除收藏")
         waitForText("收藏 0 套 · 喜欢 0 套")
         assertFalse(outfits.outfits.value.single().isFavorite)
     }
@@ -285,7 +290,7 @@ class FavoritesHostScreenTest {
         // 重启宿主（新组合、同仓储）收藏仍在。
         hostGeneration++
         waitForText("我的搭配")
-        composeRule.onNodeWithContentDescription("移除收藏，我的搭配").performClick()
+        removeFavoriteViaOverlay()
         waitForText("收藏 0 套 · 喜欢 0 套")
         hostGeneration++
         waitForText("还没有收藏搭配。在搭配页保存的整套会出现在这里，存好以后穿。")

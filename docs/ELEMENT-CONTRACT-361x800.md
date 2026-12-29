@@ -136,7 +136,7 @@
 | 01 今日 | 一级 Header（标题加日期） | 16 | 8 | 329 | 56（总高 64） | 标题 headerPrimaryTitle 24/30sp，副题 headerPrimarySubtitle 11.5/15sp 带粉点 | 不适用 | textPrimary、textSecondary、accent | 1dp | 否 | Issue #521 | 根页无返回箭头 |
 | 01 今日 | 天气图标胶囊热区 | 右对齐 | Header 内居中 | 44 | 48 | 无文字，TalkBack 查看天气 | 生成位图图标 24 | weatherCapsuleBackground 浅粉亮暗同值、驼棕线、蜜桃粉点 | 1dp | 否 | Issue #401 | 视觉胶囊高 40、距右 16 |
 | 01 今日 | 洗牌主卡（hero 加单品条） | 16 | 72 | 329 | 约 489 | 单品名 labelLine | 喜欢圆钮 28 | surface、pageBackground | 1dp | 否 | Issue #521 | hero 宽 309、宽高比 0.85 高约 363，单品条图高 70 |
-| 01 今日 | 玻璃浮岛三按钮 | 16 | 约 577 | 329 | 80 | 试穿 labelLarge 15sp 半粗 | skip/like 22 | surface 0.92、surfaceMuted、primaryButton、accent | 1dp | 否 | Issue #536 | 跳过/喜欢圆钮 52、试穿胶囊 170x64、岛内距 12/8、间距 12、圆角 40 |
+| 01 今日 | 玻璃浮岛四按钮 | 16 | 约 577 | 329 | 80 | 试穿/下一套 labelLarge 15sp 半粗 | skip/like 22 | surface 0.92、surfaceMuted、primaryButton、accent | 1dp | 否 | Issue #536/#601 | 跳过/爱心圆钮 52、试穿胶囊 108x64、下一套胶囊 68x52、岛内距 10/8、间距 7、圆角 40、总宽 321 |
 | 01 今日 | 状态浮层（浮岛上方） | 居中 | 约 533 | 自适应 | 约 36 | labelLine 13sp | 不适用 | primaryButton、onPrimaryButton | 1dp | 否 | Issue #536 | 左右滑小字已删不补；浮层底距浮岛顶 8，错误停留 4000ms |
 | 01 今日 | 底栏 | 16 | 724 | 329 | 64 | 标签待量测 | 22 | bottomBarGlass 等，见第四节 | 1dp | 是，单列 | 已定版 | DesignTokens.kt BottomBar 令牌锚底重算 |
 

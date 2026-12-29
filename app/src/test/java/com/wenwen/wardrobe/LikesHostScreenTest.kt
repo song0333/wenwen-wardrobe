@@ -107,6 +107,15 @@ class LikesHostScreenTest {
         updatedAt = 1797638400000L,
     )
 
+    /** 移除只走详情浮层文字按钮（Issue #601）：先点卡开浮层。 */
+    private fun removeLikeViaOverlay() {
+        composeRule
+            .onNodeWithContentDescription("我的大衣搭配，有单品已删除，可移除喜欢")
+            .performClick()
+        composeRule.onNodeWithContentDescription("移除喜欢，我的大衣搭配")
+            .performClick()
+    }
+
     private fun setHost(items: ItemRepository, outfits: OutfitRepository) {
         composeRule.setContent {
             WenwenWardrobeTheme(darkTheme = false) {
@@ -132,8 +141,7 @@ class LikesHostScreenTest {
         composeRule.onNodeWithText("演示数据").assertDoesNotExist()
         composeRule.onNodeWithText("柔和通勤").assertDoesNotExist()
 
-        composeRule.onNodeWithContentDescription("移除喜欢，我的大衣搭配")
-            .performClick()
+        removeLikeViaOverlay()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             outfits.outfits.value.single().isLiked.not()
         }
@@ -154,8 +162,7 @@ class LikesHostScreenTest {
             composeRule.onAllNodesWithText("我的大衣搭配")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("移除喜欢，我的大衣搭配")
-            .performClick()
+        removeLikeViaOverlay()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("移除没成功，这套还在喜欢里，可以再试一次")
                 .fetchSemanticsNodes().isNotEmpty()
@@ -174,8 +181,7 @@ class LikesHostScreenTest {
             composeRule.onAllNodesWithText("我的大衣搭配")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithContentDescription("移除喜欢，我的大衣搭配")
-            .performClick()
+        removeLikeViaOverlay()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("已移除喜欢「我的大衣搭配」")
                 .fetchSemanticsNodes().isNotEmpty()
