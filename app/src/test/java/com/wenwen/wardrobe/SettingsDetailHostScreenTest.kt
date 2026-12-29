@@ -107,21 +107,21 @@ class SettingsDetailHostScreenTest {
         composeRule.onNodeWithText("备份与恢复").performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.onNodeWithText("照片和记录都在本机").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("从备份恢复，点选备份文件，默认合并，可选覆盖")
+        composeRule.onNodeWithContentDescription("从备份恢复，选择备份文件恢复")
             .performClick()
-        composeRule.onNodeWithText("备份恢复执行未接线，尚未恢复。").assertIsDisplayed()
+        composeRule.onNodeWithText("暂时无法恢复，请重试。").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("返回").performClick()
     }
 
     @Test fun allSettingsEntriesOpenAndReturn() {
         launchToSettings()
-        openAndBack("每日搭配提醒", "每天最多一条，不催不愧疚")
+        openAndBack("每日搭配提醒", "每天一次")
         openAndBack("备份与恢复", "照片和记录都在本机", scroll = true)
         openAndBack("检查更新", "更新日志", scroll = true)
         openAndBack("关于文文衣橱", "开源许可", scroll = true)
         openAndBack("主题外观", "贴底栏", scroll = true)
         openAndBack("通知", "更新可用", scroll = true)
         openAndBack("隐私与数据", "导出我的数据", scroll = true, markerScroll = true)
-        openAndBack("试穿设置", "上传知情同意", scroll = true, markerScroll = true)
+        openAndBack("试穿设置", "上传同意", scroll = true, markerScroll = true)
     }
 }

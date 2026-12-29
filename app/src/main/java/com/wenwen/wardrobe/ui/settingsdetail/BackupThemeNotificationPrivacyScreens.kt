@@ -144,7 +144,7 @@ fun BackupSettingsScreen(
         SettingsRowGap()
         SettingsCardRow(
             title = "从备份恢复",
-            description = "点选备份文件，默认合并，可选覆盖",
+            description = "选择备份文件恢复",
             showChevron = true,
             onClick = {
                 // 入口提显眼（Issue #566）：没预览时点行直达选文件，
@@ -162,10 +162,10 @@ fun BackupSettingsScreen(
         )
         if (expanded == "restore") {
             if (!state.executionWired) {
-                SettingsStatusText("备份恢复执行未接线，尚未恢复。")
+                SettingsStatusText("暂时无法恢复，请重试。")
             } else if (state.restorePreviewLabel == null) {
                 SettingsStatusText(
-                    "先选备份文件校验，再预览冲突逐项选择。默认合并，恢复前自动临时备份，七天内可撤销。",
+                    "选择备份文件后先预览，有冲突再逐项选择。恢复前会自动留一份副本，七天内可撤销。",
                 )
                 Row {
                     SettingsSmallButton("选择备份文件", filled = true, onClick = onPickRestoreFile)
@@ -175,7 +175,7 @@ fun BackupSettingsScreen(
                 if (state.restoreConflicts.isEmpty()) {
                     SettingsStatusText("没有冲突，可以直接合并恢复。")
                 } else {
-                    SettingsStatusText("先预览冲突，逐项选择，不整包覆盖：")
+                    SettingsStatusText("有冲突，逐项选择保留哪一份：")
                     state.restoreConflicts.forEach { conflict ->
                         SettingsCardRow(
                             title = conflict.label,
@@ -255,7 +255,7 @@ fun BackupSettingsScreen(
             title = "存储占用",
             description = state.storage?.let {
                 "照片 ${it.photoLabel} · " +
-                    if (it.snapshotCleanable) "快照可清理" else "暂无快照"
+                    if (it.snapshotCleanable) "旧副本可清理" else "暂无旧副本"
             }
                 ?: "暂无统计",
             showChevron = true,
@@ -268,12 +268,12 @@ fun BackupSettingsScreen(
             } else {
                 SettingsStatusText(
                     "照片 ${storage.photoLabel}，数据 ${storage.dataLabel}，" +
-                        "快照 ${storage.snapshotLabel}（含恢复撤销临时备份）。" +
-                        "只能清理每日快照，不清理衣服照片和撤销备份。",
+                        "旧副本 ${storage.snapshotLabel}。" +
+                        "只能清理旧副本，不会删衣服照片。",
                 )
                 Row {
                     SettingsSmallButton(
-                        text = "清理快照",
+                        text = "清理旧副本",
                         enabled = storage.snapshotCleanable,
                         onClick = {
                             if (onCleanSnapshot()) apply(controller.cleanSnapshotDone())
@@ -282,7 +282,6 @@ fun BackupSettingsScreen(
                 }
             }
         }
-        SettingsFootnote("恢复前自动临时备份，七天内可撤销；提醒每月最多一次。")
     }
     if (confirmOverwrite) {
         AlertDialog(
@@ -291,7 +290,7 @@ fun BackupSettingsScreen(
             text = {
                 Text(
                     "覆盖会清掉本机现在的 ${state.overwriteClearCount} 件单品和全部记录，" +
-                        "换成备份里的。恢复前会自动临时备份，七天内可撤销。",
+                        "恢复前会自动留一份副本，七天内可撤销。",
                 )
             },
             confirmButton = {
@@ -335,7 +334,7 @@ fun ThemeSettingsScreen(
     fun apply(next: SettingsDetailState) = binding.apply(next)
     SettingsDetailScaffold(
         title = "主题外观",
-        subtitle = "亮暗跟随系统也可固定",
+        subtitle = "亮色、暗色或跟随系统",
         onBack = onBack,
     ) {
         SettingsCardRow(
@@ -348,7 +347,7 @@ fun ThemeSettingsScreen(
         SettingsRowGap()
         SettingsCardRow(
             title = "亮色",
-            description = "纯白底 · 驼棕药丸",
+            description = "浅色背景",
             showCheck = state.appearance == AppearanceMode.Light,
             selected = state.appearance == AppearanceMode.Light,
             onClick = { apply(controller.setAppearance(AppearanceMode.Light)) },
@@ -356,7 +355,7 @@ fun ThemeSettingsScreen(
         SettingsRowGap()
         SettingsCardRow(
             title = "暗色",
-            description = "暖近黑 · 蜜桃药丸",
+            description = "深色背景",
             showCheck = state.appearance == AppearanceMode.Dark,
             selected = state.appearance == AppearanceMode.Dark,
             onClick = { apply(controller.setAppearance(AppearanceMode.Dark)) },
@@ -374,7 +373,7 @@ fun ThemeSettingsScreen(
         // 底栏材质两行可选（Issue #613）：点选即时生效，默认贴底栏。
         SettingsCardRow(
             title = "贴底栏",
-            description = "实心底栏，选中项浅色胶囊",
+            description = "固定在底部",
             showCheck = state.bottomBarStyle == BottomBarStyle.Solid,
             selected = state.bottomBarStyle == BottomBarStyle.Solid,
             onClick = { apply(controller.setBottomBarStyle(BottomBarStyle.Solid)) },
@@ -382,7 +381,7 @@ fun ThemeSettingsScreen(
         SettingsRowGap()
         SettingsCardRow(
             title = "悬浮胶囊",
-            description = "半透明，内容从下面透出",
+            description = "悬浮在内容上方",
             showCheck = state.bottomBarStyle == BottomBarStyle.Glass,
             selected = state.bottomBarStyle == BottomBarStyle.Glass,
             onClick = { apply(controller.setBottomBarStyle(BottomBarStyle.Glass)) },
@@ -391,14 +390,13 @@ fun ThemeSettingsScreen(
         SettingsCardRow(
             title = "减少动效",
             description = when {
-                state.reduceMotionSystem -> "系统已开启，减少动效生效中"
-                state.reduceMotionManual -> "已开启，页面直接切换"
+                state.reduceMotionSystem -> "系统已开启"
+                state.reduceMotionManual -> "已开启"
                 else -> "跟随系统"
             },
             switchChecked = state.reduceMotionManual,
             onSwitchChange = { apply(controller.setReduceMotionManual(it)) },
         )
-        SettingsFootnote("照片不随模式变暗；字体与亮暗切换即时生效。")
     }
 }
 
@@ -462,7 +460,7 @@ private fun ContentFontScaleCard(percent: Int, onPercentChange: (Int) -> Unit) {
             color = colors.textPrimary,
         )
         Text(
-            "可在 80% 到 140% 之间调整衣服名称、搭配理由和说明文字，底栏小字不变。",
+            "调整衣服名称和说明文字的大小，底栏不变。",
             style = WenwenTokens.Typography.body.scaledContent(contentScale),
             color = colors.textSecondary,
         )
@@ -482,7 +480,7 @@ fun NotificationSettingsScreen(
     fun apply(next: SettingsDetailState) = binding.apply(next)
     SettingsDetailScaffold(
         title = "通知",
-        subtitle = "只发真正有用的",
+        subtitle = "更新与备份提醒",
         onBack = onBack,
     ) {
         // 每日搭配提醒开关只在 23 提醒页，28 不再重复（Issue #239）。
@@ -495,7 +493,7 @@ fun NotificationSettingsScreen(
         SettingsRowGap()
         SettingsCardRow(
             title = "备份提醒",
-            description = "超期时每月最多一条",
+            description = "很久没备份时提醒",
             switchChecked = state.notifyBackup,
             onSwitchChange = { apply(controller.setNotifyBackup(it)) },
         )
@@ -504,16 +502,15 @@ fun NotificationSettingsScreen(
             title = "系统通知权限",
             description = when (state.notificationPermission) {
                 NotificationPermission.GRANTED -> "已允许"
-                NotificationPermission.DENIED -> "已被系统关闭，点这里去开启"
-                NotificationPermission.UNKNOWN -> "未确认，点这里查看"
+                NotificationPermission.DENIED -> "已关闭，点按去开启"
+                NotificationPermission.UNKNOWN -> "点按查看"
             },
             showChevron = true,
             onClick = onOpenSystemNotificationSettings,
         )
         if (state.notificationPermission == NotificationPermission.DENIED) {
-            SettingsStatusText("系统权限被关，推送发不出去，应用内功能不受影响。")
+            SettingsStatusText("通知权限已关闭，提醒发不出去。")
         }
-        SettingsFootnote("关掉不影响应用内功能。")
     }
 }
 
@@ -564,17 +561,17 @@ fun PrivacySettingsScreen(
         SettingsRowGap()
         SettingsCardRow(
             title = "导出我的数据",
-            description = "打包衣橱与记录",
+            description = "把数据文件存到别处",
             showChevron = true,
             onClick = { confirmExport = true },
         )
         when (state.exportResult) {
             SettingsOperationResult.COMPLETED ->
-                SettingsStatusText("导出完成，导出包不含账号凭据。")
+                SettingsStatusText("导出完成。文件不含试穿配置。")
             SettingsOperationResult.IN_PROGRESS -> SettingsStatusText("正在导出…")
-            SettingsOperationResult.FAILED -> SettingsStatusText("导出失败，原数据保留，可重试。")
+            SettingsOperationResult.FAILED -> SettingsStatusText("导出失败，数据没有动，可以重试。")
             SettingsOperationResult.NOT_WIRED ->
-                SettingsStatusText("导出入口未接线，尚未导出。")
+                SettingsStatusText("暂时无法导出，请重试。")
             SettingsOperationResult.IDLE -> Unit
         }
         SettingsRowGap()
@@ -590,14 +587,14 @@ fun PrivacySettingsScreen(
             onClick = { apply(controller.requestClearAll()) },
         )
         ForwardTopNoticeAuto(state.clearAllMessage)
-        SettingsFootnote("清空前建议先备份；导出不含账号凭据。")
+        SettingsFootnote("清空前建议先备份。")
     }
     if (confirmExport) {
         AlertDialog(
             onDismissRequest = { confirmExport = false },
             title = { Text("导出我的数据？") },
             text = {
-                Text("打包衣橱、记录、设置和衣服照片，导出包不含账号凭据。存到自己放心的地方。")
+                Text("把衣橱、记录、设置和衣服照片存成一个文件，不含试穿配置。这个文件之后也能在「备份与恢复」里恢复。")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -617,7 +614,7 @@ fun PrivacySettingsScreen(
             text = {
                 Text(
                     "将清空衣橱单品、搭配、穿着记录、照片、回收站、" +
-                        "喜欢、体验日志和备份快照，不可恢复。" +
+                        "喜欢和备份副本，不可恢复。" +
                         "外观与提醒设置保留。清空前建议先备份。",
                 )
             },
@@ -1002,10 +999,9 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                     .ofPattern("yyyy-MM-dd")
                     .withZone(java.time.ZoneId.systemDefault())
                     .format(java.time.Instant.ofEpochMilli(pending.expiresAtMillis))
-                notice = "试穿队列配置导入成功，连接测试三步都通过。" +
-                    "令牌尾号 •••• ${pending.tokenTail}，有效期到 $expiry。" +
+                notice = "配置导入成功，连接正常。有效期到 $expiry。" +
                     (if (importSource == ConfigImportSource.FILE) "请删除刚才的配置文件原件。" else "") +
-                    "同意仍单独处理，未同意前照片不会上传。"
+                    "上传同意单独处理，未同意前照片不会上传。"
                 importSource = ConfigImportSource.FILE
                 refreshKey++
             } else {
@@ -1022,7 +1018,7 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
             configBusy = false
             health = result
             notice = if (result.allPassed) {
-                "连接测试三步都通过，队列可用。"
+                "连接正常，可以试穿。"
             } else {
                 null
             }
@@ -1054,14 +1050,14 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                     semiAuto.saveConfig(TryOnSemiAuto.Config("", ""))
                 }
                 health = null
-                notice = "试穿队列配置已清空，半自动上传已关闭，手动转发照常可用。"
+                notice = "配置已清空，自动上传已关闭，手动发送照常可用。"
                 refreshKey++
             }
         },
     )
     SettingsRowGap()
     SettingsCardRow(
-        title = "上传知情同意",
+        title = "上传同意",
         description = if (consented) "已同意，可撤回" else "未同意，照片不会上传",
         showChevron = consented,
         onClick = if (consented) {
@@ -1083,11 +1079,11 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
     )
     SettingsRowGap()
     SettingsCardRow(
-        title = "人物照缓存",
+        title = "保存人物照",
         description = if (personCache) {
-            "已打开，试穿只发标记，关掉即撤销并删除缓存"
+            "已打开，下次试穿不用重复上传"
         } else {
-            "默认关闭，打开后下次试穿不用重复上传人物照"
+            "打开后下次试穿不用重复上传"
         },
         switchChecked = personCache,
         onSwitchChange = { enabled ->
@@ -1112,11 +1108,11 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
     )
     SettingsRowGap()
     SettingsCardRow(
-        title = "单品照缓存",
+        title = "保存单品照",
         description = if (itemCache) {
-            "已打开，同一件再试穿只发标记，关掉即撤销并删除缓存"
+            "已打开，同一件再试穿不用重复上传"
         } else {
-            "默认关闭，打开后只缓存试穿选中的单品照"
+            "打开后只保存试穿选中的单品照"
         },
         switchChecked = itemCache,
         onSwitchChange = { enabled ->
@@ -1200,7 +1196,7 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
         SettingsRowGap()
         SettingsCardRow(
             title = "删除人物照",
-            description = "只删本机这份，不影响已下载结果",
+            description = "只删本机这份",
             showChevron = true,
             onClick = {
                 scope.launch {
@@ -1220,14 +1216,12 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
         SettingsStatusText(notice!!)
     }
     SettingsFootnote(
-        "试穿队列与照片缓存都默认关闭。上传同意版本 ${TryOnSemiAuto.CONSENT_VERSION}，" +
-            "缓存同意版本 ${TryOnSemiAuto.CACHE_CONSENT_VERSION}，人物照与单品照分开开关；" +
-            "撤回上传同意会一并关掉缓存并撤销标记。手动转发一直可用。",
+        "上传和保存照片都默认关闭。撤回上传同意会一并关掉保存。手动发送一直可用。",
     )
     cacheConsentScope?.let { cacheScope ->
         AlertDialog(
             onDismissRequest = { cacheConsentScope = null },
-            title = { Text("打开${cacheScope.label}缓存？") },
+            title = { Text("保存${cacheScope.label}？") },
             text = {
                 Text(
                     if (cacheScope == TryOnCacheScope.PERSON) {
@@ -1252,11 +1246,11 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                         }
                         refreshKey++
                     }
-                }) { Text("同意并打开") }
+                }) { Text("同意保存") }
             },
             dismissButton = {
                 TextButton(onClick = { cacheConsentScope = null }) {
-                    Text("先不打开")
+                    Text("先不保存")
                 }
             },
         )
@@ -1370,7 +1364,7 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                     }
                     showConfig = false
                     health = null
-                    notice = "试穿队列配置已保存到本机。同意后才能上传照片。"
+                    notice = "配置已保存。同意后才能上传照片。"
                     refreshKey++
                 }
             },
@@ -1380,7 +1374,7 @@ private fun TryOnSemiAutoPrivacySection(semiAuto: TryOnSemiAutoController) {
                         semiAuto.saveConfig(TryOnSemiAuto.Config("", ""))
                     }
                     showConfig = false
-                    notice = "试穿队列配置已清空，半自动上传已关闭，手动转发照常可用。"
+                    notice = "配置已清空，自动上传已关闭，手动发送照常可用。"
                     refreshKey++
                 }
             },

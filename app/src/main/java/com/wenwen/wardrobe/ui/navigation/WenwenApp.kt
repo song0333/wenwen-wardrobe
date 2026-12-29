@@ -3419,7 +3419,7 @@ fun WenwenApp(
         val service = backupService
         if (service == null) {
             settingsDetailState = settingsDetailState.copy(
-                backupPhase = BackupPhase.Failed("备份执行未接线，尚未备份。"),
+                backupPhase = BackupPhase.Failed("暂时无法备份，请重试。"),
                 exportResult = SettingsOperationResult.NOT_WIRED,
             )
             return
@@ -6515,7 +6515,7 @@ fun WenwenApp(
                         if (service == null) {
                             settingsDetailState = settingsDetailState.copy(
                                 clearAllStep = ClearAllStep.IDLE,
-                                clearAllMessage = "清空执行未接线，数据没有动。",
+                                clearAllMessage = "暂时无法清空，数据没有动。",
                             )
                         } else {
                             scope.launch {

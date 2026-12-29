@@ -66,7 +66,7 @@ class SettingsDetailScreenTest {
             }
         }
         composeRule.onNodeWithText("提醒").assertIsDisplayed()
-        composeRule.onNodeWithText("每天最多一条，不催不愧疚").assertIsDisplayed()
+        composeRule.onNodeWithText("每天一次").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("每日搭配提醒，已开启").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("提醒时间，07:30").performClick()
         composeRule.onNodeWithText("每天 07:30 提醒一次").assertIsDisplayed()
@@ -93,9 +93,7 @@ class SettingsDetailScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithText("通知权限被关，提醒发不出去。", substring = true)
-            .assertIsDisplayed()
-        composeRule.onNodeWithText("站内备份提醒不受影响", substring = true)
+        composeRule.onNodeWithText("通知权限已关闭，提醒发不出去。", substring = true)
             .assertIsDisplayed()
     }
 
@@ -123,7 +121,7 @@ class SettingsDetailScreenTest {
         // Issue #400 方案 A：更新页不展开日志全文，点入口进二级页，
         // 悬浮主按钮不再压住日志文字（遮挡回归的自动化断言）。
         composeRule.onNodeWithText("多了什么：", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("更新日志，查看本版变化 · 缓存于 今天 06:40")
+        composeRule.onNodeWithContentDescription("更新日志，查看本版变化")
             .performClick()
         assertEquals(1, openedChangelog)
         composeRule.onNodeWithText("多了什么：", substring = true).assertDoesNotExist()
@@ -199,10 +197,10 @@ class SettingsDetailScreenTest {
         }
         // 生产默认不造假：无版本、无缓存日志如实显示
         composeRule.onNodeWithText("尚未检查").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("更新日志，暂无缓存日志").performClick()
+        composeRule.onNodeWithContentDescription("更新日志，查看本版变化").performClick()
         assertEquals(1, openedChangelog)
         // 空占位只在二级页出现，更新页内不展开（Issue #400）
-        composeRule.onNodeWithText("还没有缓存的更新日志，检查更新后这里显示本版变化。")
+        composeRule.onNodeWithText("还没有更新日志，检查更新后显示本版变化。")
             .assertDoesNotExist()
     }
 
@@ -214,8 +212,8 @@ class SettingsDetailScreenTest {
             }
         }
         composeRule.onNodeWithText("更新日志").assertIsDisplayed()
-        composeRule.onNodeWithText("暂无缓存日志").assertIsDisplayed()
-        composeRule.onNodeWithText("还没有缓存的更新日志，检查更新后这里显示本版变化。")
+        composeRule.onNodeWithText("还没有更新日志").assertIsDisplayed()
+        composeRule.onNodeWithText("还没有更新日志，检查更新后显示本版变化。")
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription("检查更新").assertDoesNotExist()
     }
@@ -265,11 +263,11 @@ class SettingsDetailScreenTest {
         composeRule.onNodeWithText("备份与存储").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("立即备份，上次备份 昨天 21:03")
             .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("从备份恢复，点选备份文件，默认合并，可选覆盖")
+        composeRule.onNodeWithContentDescription("从备份恢复，选择备份文件恢复")
             .performClick()
         composeRule.onNodeWithText("备份于 2026-12-17 21:03", substring = true)
             .assertIsDisplayed()
-        composeRule.onNodeWithText("先预览冲突，逐项选择，不整包覆盖：").assertIsDisplayed()
+        composeRule.onNodeWithText("有冲突，逐项选择保留哪一份：").assertIsDisplayed()
         composeRule.onNodeWithText("米白针织开衫").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("覆盖恢复").performScrollTo().performClick()
         composeRule.onNodeWithText("覆盖会清掉本机现在的 2 件单品", substring = true)
@@ -293,7 +291,7 @@ class SettingsDetailScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("从备份恢复，点选备份文件，默认合并，可选覆盖")
+        composeRule.onNodeWithContentDescription("从备份恢复，选择备份文件恢复")
             .performClick()
         assertEquals(1, picks)
     }
@@ -309,12 +307,12 @@ class SettingsDetailScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithContentDescription("存储占用，照片 128 MB · 快照可清理")
+        composeRule.onNodeWithContentDescription("存储占用，照片 128 MB · 旧副本可清理")
             .performClick()
-        composeRule.onNodeWithText("只能清理每日快照", substring = true)
+        composeRule.onNodeWithText("只能清理旧副本", substring = true)
             .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("清理快照").performScrollTo().performClick()
-        composeRule.onNodeWithText("快照 0 MB", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("清理旧副本").performScrollTo().performClick()
+        composeRule.onNodeWithText("旧副本 0 MB", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -330,14 +328,14 @@ class SettingsDetailScreenTest {
             }
         }
         composeRule.onNodeWithText("主题外观").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("暗色，暖近黑 · 蜜桃药丸").performClick()
+        composeRule.onNodeWithContentDescription("暗色，深色背景").performClick()
         assertEquals(AppearanceMode.Dark, saved?.appearance)
         composeRule.onNodeWithContentDescription("减少动效，跟随系统").performClick()
         assertEquals(true, saved?.reduceMotionManual)
         // 底栏材质两行可选（Issue #613），默认贴底栏选中。
-        composeRule.onNodeWithContentDescription("贴底栏，实心底栏，选中项浅色胶囊")
+        composeRule.onNodeWithContentDescription("贴底栏，固定在底部")
             .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("悬浮胶囊，半透明，内容从下面透出")
+        composeRule.onNodeWithContentDescription("悬浮胶囊，悬浮在内容上方")
             .performScrollTo().performClick()
         assertEquals(
             com.wenwen.wardrobe.ui.theme.BottomBarStyle.Glass,
@@ -361,7 +359,7 @@ class SettingsDetailScreenTest {
         // 每日搭配提醒开关只在 23 提醒页，28 不再重复（Issue #239）。
         composeRule.onNodeWithContentDescription("每日搭配，每天最多一条")
             .assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("备份提醒，超期时每月最多一条")
+        composeRule.onNodeWithContentDescription("备份提醒，很久没备份时提醒")
             .performClick()
         assertEquals(true, saved?.notifyBackup)
         assertEquals(true, saved?.dailyReminder)
@@ -391,9 +389,9 @@ class SettingsDetailScreenTest {
             }
         }
         composeRule.onNodeWithText("隐私与数据").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("导出我的数据，打包衣橱与记录").performClick()
-        composeRule.onNodeWithText("导出包不含账号凭据", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("打包衣橱、记录、设置和衣服照片", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("导出我的数据，把数据文件存到别处").performClick()
+        composeRule.onNodeWithText("不含试穿配置", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("把衣橱、记录、设置和衣服照片存成一个文件", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("身体信息", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("开始导出").performClick()
         assertTrue(exported)
@@ -458,7 +456,7 @@ class SettingsDetailScreenTest {
                 PrivacySettingsScreen(onBack = {}, initialState = demoSettingsDetailState)
             }
         }
-        composeRule.onNodeWithContentDescription("导出我的数据，打包衣橱与记录").performClick()
+        composeRule.onNodeWithContentDescription("导出我的数据，把数据文件存到别处").performClick()
         composeRule.onNodeWithText("开始导出").performClick()
         composeRule.onNodeWithText("导出完成", substring = true).assertDoesNotExist()
         composeRule.onNodeWithContentDescription("清空全部数据，二次确认，不可恢复")

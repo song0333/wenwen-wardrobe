@@ -48,7 +48,7 @@ fun ReminderSettingsScreen(
     fun apply(next: SettingsDetailState) = binding.apply(next)
     SettingsDetailScaffold(
         title = "提醒",
-        subtitle = "每天最多一条，不催不愧疚",
+        subtitle = "每天一次",
         onBack = onBack,
     ) {
         SettingsCardRow(
@@ -68,7 +68,7 @@ fun ReminderSettingsScreen(
         SettingsRowGap()
         SettingsCardRow(
             title = "备份提醒",
-            description = "站内提示",
+            description = "应用内提示",
             switchChecked = state.backupReminderInApp,
             onSwitchChange = { apply(controller.setBackupReminderInApp(it)) },
         )
@@ -77,19 +77,17 @@ fun ReminderSettingsScreen(
             title = "通知权限",
             description = when (state.notificationPermission) {
                 NotificationPermission.GRANTED -> "已允许"
-                NotificationPermission.DENIED -> "已被系统关闭，点这里去开启"
-                NotificationPermission.UNKNOWN -> "未确认，点这里查看"
+                NotificationPermission.DENIED -> "已关闭，点按去开启"
+                NotificationPermission.UNKNOWN -> "点按查看"
             },
             showChevron = true,
             onClick = onOpenSystemNotificationSettings,
         )
         if (state.notificationPermission == NotificationPermission.DENIED) {
             SettingsStatusText(
-                "通知权限被关，提醒发不出去。站内备份提醒不受影响，" +
-                    "点通知权限去系统设置开启后恢复。",
+                "通知权限已关闭，提醒发不出去。点「通知权限」去系统设置开启。",
             )
         }
-        SettingsFootnote("权限被关时这里明示，可去系统设置开启。")
     }
     if (pickingTime) {
         ReminderTimeDialog(
@@ -272,8 +270,7 @@ fun UpdateSettingsScreen(
         // 悬浮主按钮不再压住日志文字；chevron 语义与进下一页一致。
         SettingsCardRow(
             title = "更新日志",
-            description = state.changelogCachedLabel?.let { "查看本版变化 · 缓存于 $it" }
-                ?: "暂无缓存日志",
+            description = "查看本版变化",
             showChevron = true,
             onClick = onOpenChangelog,
         )
@@ -299,7 +296,7 @@ fun UpdateSettingsScreen(
             is UpdatePhase.Failed -> SettingsStatusText(phase.message)
             else -> Unit
         }
-        SettingsFootnote("下载校验失败保留旧版，可重试；安装需系统确认。")
+        SettingsFootnote("下载或校验失败会保留当前版本，可以重试。")
     }
 }
 
@@ -319,13 +316,13 @@ fun UpdateChangelogScreen(
     val state = initialState
     val full = state.changelogFull?.trim()?.ifBlank { null }
     val body = full ?: state.changelogSummary?.trim()?.ifBlank { null }
-        ?: "还没有缓存的更新日志，检查更新后这里显示本版变化。"
+        ?: "还没有更新日志，检查更新后显示本版变化。"
     SettingsDetailScaffold(
         title = "更新日志",
         subtitle = when {
             state.changelogVersion != null -> "v${state.changelogVersion} 更新日志"
-            state.changelogCachedLabel != null -> "缓存于 ${state.changelogCachedLabel}"
-            else -> "暂无缓存日志"
+            state.changelogCachedLabel != null -> "本版变化"
+            else -> "还没有更新日志"
         },
         onBack = onBack,
     ) {
@@ -389,6 +386,6 @@ fun AboutSettingsScreen(
                 })
             }
         }
-        SettingsFootnote("朋友本人使用，数据默认只存本机。")
+        SettingsFootnote("数据只存本机，无账号、无登录。")
     }
 }
