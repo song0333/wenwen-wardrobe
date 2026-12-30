@@ -2118,7 +2118,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
   /** Per-IP soft bucket (per isolate, 5/minute per kind). The hard
    *  global caps live in the store transaction; this layer only
    *  sheds obvious single-source spam before it writes to the DB. */
-  async function checkRedeemIpLimit(request, kind, nowMs) {
+  async function checkRedeemIpLimit(request, kind, nowMs, ctx = null) {
     const ip = request.headers.get("cf-connecting-ip") ?? "";
     const windowStart = Math.floor(nowMs / 60000);
     const key = await sha256Hex(encoder.encode(`${kind}|${ip}|${windowStart}`));
@@ -2135,18 +2135,18 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
           typeof store.logConfigCodeEvent === "function")
         // Fire-and-forget with a short cap: a slow log write must
         // never delay the 429 it is recording.
-        Promise.race([
-          store.logConfigCodeEvent({
-            eventType: "redeem_attempt", kind, recordId: null,
-            outcome: "failed", reason: "rate_limited", atMs: nowMs,
-          }),
-          new Promise((resolve) => setTimeout(resolve, 250)),
-        ]).catch(() => {});
+        const write = store.logConfigCodeEvent({
+          eventType: "redeem_attempt", kind, recordId: null,
+          outcome: "failed", reason: "rate_limited", atMs: nowMs,
+        }).catch(() => {});
+        if (ctx?.waitUntil) ctx.waitUntil(write);
+        else Promise.race([write,
+          new Promise((resolve) => setTimeout(resolve, 250))]).catch(() => {});
       throw err.rateLimited();
     }
   }
 
-  async function redeemConfigCode(request, nowMs) {
+  async function redeemConfigCode(request, nowMs, ctx = null) {
     const entries = configCodeSecretEntries();
     const body = await readStrictJsonBody(
       request, CONFIG_CODE_LIMITS.redeemBodyBytes,
@@ -2159,7 +2159,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
         typeof idempotencyKey !== "string" ||
         !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey))
       throw err.invalid("兑换请求格式不合法");
-    await checkRedeemIpLimit(request, kind, nowMs);
+    await checkRedeemIpLimit(request, kind, nowMs, ctx);
     const codeHashes = [];
     const idempotencyHashes = {};
     for (const entry of entries) {
@@ -2407,7 +2407,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       // through to the authenticated router below, so the public
       // surface cannot grow by prefix or normalization accident.
       if (method === "POST" && url.pathname === "/v1/config-codes/redeem")
-        return await redeemConfigCode(request, nowMs);
+        return await redeemConfigCode(request, nowMs, ctx);
       const matched = matchRoute(method, seg);
       // Authenticate against the matched route's role; unmatched
       // paths still require a valid app token before the 404, so
