@@ -542,7 +542,9 @@ body 上限与重复字段、密钥轮换、Supabase RPC 形态与 schema
 码失效时按固定顺序查，不再排除法猜：
 
 1. 签发台账：`tryon_config_code_events` 里 `event_type='issued'`
-   的行确认这对码的 record_id、签发与截止时间；同表
+   的行确认这对码的 record_id 与签发时间，截止时间用
+   `record_id = tryon_config_codes.id` 关联码表查
+   `expires_at_ms`（事件行本身不存截止时间）；同表
    `event_type='revoked'` 行说明旧对被哪次重签撤销。
 2. 状态查询：主令牌调 `POST /v1/operator/config-codes/status`
    （`{"kind":"short"|"qr","code":"..."}`），回

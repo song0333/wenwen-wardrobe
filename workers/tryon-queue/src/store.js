@@ -758,6 +758,10 @@ export class MemoryStore {
     };
   }
 
+  async logConfigCodeEvent({ eventType, kind, recordId, outcome, reason, atMs }) {
+    this.configCodeEvents.push({ eventType, kind, recordId, outcome, reason, atMs });
+  }
+
   /** Operator-only status (#680): classify a code without redeeming
    *  it. Never returns ciphertext or plaintext. */
   async statusConfigCode({ kind, codeHashes, nowMs }) {
@@ -803,6 +807,8 @@ export class MemoryStore {
         purged++;
       }
     }
+    this.configCodeEvents = this.configCodeEvents.filter(
+      (e) => e.atMs >= nowMs - 90 * 24 * 60 * 60 * 1000);
     for (const key of this.configCodeRate.keys()) {
       const bucket = Number(key.split(":")[2]);
       if (bucket < nowMs - 2 * 24 * 60 * 60 * 1000)

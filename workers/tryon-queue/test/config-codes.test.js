@@ -654,3 +654,16 @@ test("events: ledger and attempt log classify failures, no plaintext", async () 
   assert.equal(dump.includes(pair.qrCode), false);
   assert.equal(dump.includes(pair2.shortCode), false);
 });
+
+test("events: per-IP limiter first trip logged once, bounded", async () => {
+  const signer = await makeSigner();
+  const { handler, store } = setup({ signer });
+  await createPair(handler, signer);
+  let last;
+  for (let i = 0; i < 7; i++)
+    last = await handler(redeemReq("short", "00000000", idem(10 + i), "1.2.3.4"));
+  assert.equal(last.status, 429);
+  const attempts = store.configCodeEvents.filter((e) => e.eventType === "redeem_attempt");
+  assert.equal(attempts.filter((e) => e.reason === "rate_limited").length, 1);
+  assert.equal(attempts.length, 6);
+});

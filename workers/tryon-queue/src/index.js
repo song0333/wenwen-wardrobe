@@ -2127,7 +2127,18 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     if (redeemIpBuckets.size > 5000)
       for (const [k, v] of redeemIpBuckets)
         if (v.windowStart !== windowStart) redeemIpBuckets.delete(k);
-    if (next > CONFIG_CODE_LIMITS.perIpPerMinute) throw err.rateLimited();
+    if (next > CONFIG_CODE_LIMITS.perIpPerMinute) {
+      // Bounded attempt log (#680): only the first trip per IP
+      // window writes an event, so the entry limiter still sheds
+      // write load instead of amplifying it.
+      if (next === CONFIG_CODE_LIMITS.perIpPerMinute + 1 &&
+          typeof store.logConfigCodeEvent === "function")
+        await store.logConfigCodeEvent({
+          eventType: "redeem_attempt", kind, recordId: null,
+          outcome: "failed", reason: "rate_limited", atMs: nowMs,
+        }).catch(() => {});
+      throw err.rateLimited();
+    }
   }
 
   async function redeemConfigCode(request, nowMs) {

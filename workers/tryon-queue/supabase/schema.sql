@@ -1473,7 +1473,26 @@ begin
   get diagnostics v_n = row_count;
   delete from public.tryon_config_code_rate
    where bucket_start_ms < p_now_ms - 2 * 24 * 60 * 60 * 1000;
+  delete from public.tryon_config_code_events
+   where at_ms < p_now_ms - 90::bigint * 24 * 60 * 60 * 1000;
   return v_n;
+end;
+$$;
+
+-- Bounded entry-limiter event (#680): Worker logs only the first
+-- per-IP trip per window through here.
+create or replace function public.tryon_log_config_code_event(
+  p_event_type text, p_kind text, p_record_id uuid,
+  p_outcome text, p_reason text, p_at_ms bigint)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.tryon_config_code_events
+    (event_type, kind, record_id, outcome, reason, at_ms)
+  values (p_event_type, p_kind, p_record_id, p_outcome, p_reason, p_at_ms);
 end;
 $$;
 
@@ -1503,6 +1522,7 @@ revoke execute on function public.tryon_redeem_config_code(text, text[], jsonb, 
 revoke execute on function public.tryon_reset_config_code_rate(text, bigint, bigint) from public, anon, authenticated;
 revoke execute on function public.tryon_purge_config_codes(bigint, bigint) from public, anon, authenticated;
 revoke execute on function public.tryon_config_code_status(text, text[], bigint) from public, anon, authenticated;
+revoke execute on function public.tryon_log_config_code_event(text, text, uuid, text, text, bigint) from public, anon, authenticated;
 grant execute on function public.tryon_create_job(jsonb) to service_role;
 grant execute on function public.tryon_claim(text, text, bigint, bigint) to service_role;
 grant execute on function public.tryon_claim(text, text, bigint, bigint, int) to service_role;
@@ -1529,3 +1549,4 @@ grant execute on function public.tryon_redeem_config_code(text, text[], jsonb, b
 grant execute on function public.tryon_reset_config_code_rate(text, bigint, bigint) to service_role;
 grant execute on function public.tryon_purge_config_codes(bigint, bigint) to service_role;
 grant execute on function public.tryon_config_code_status(text, text[], bigint) to service_role;
+grant execute on function public.tryon_log_config_code_event(text, text, uuid, text, text, bigint) to service_role;
