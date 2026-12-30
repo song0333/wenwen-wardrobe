@@ -606,8 +606,7 @@ export class SupabaseStore {
   }
 
   async purgeConfigCodes({ nowMs, retryWindowMs }) {
-    const out = await this.rpc("tryon_purge_config_codes",
-  "tryon_config_code_status", {
+    const out = await this.rpc("tryon_purge_config_codes", {
       p_now_ms: nowMs, p_retry_window_ms: retryWindowMs,
     });
     return typeof out === "number" ? out : 0;
