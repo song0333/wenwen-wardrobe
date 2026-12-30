@@ -524,6 +524,10 @@ test("supabase adapter: RPC whitelist shape, no plaintext, no select", async () 
           : url.includes("reset")
             ? { status: "reset", deleted: 2 }
             : url.includes("purge") ? 3
+            : url.includes("status")
+              ? { status: "ok", state: "active", record_id: "x",
+                  created_at_ms: T0, expires_at_ms: T0 + HOUR,
+                  redeemed_at_ms: null, revoked_at_ms: null, redeem_count: 0 }
             : { status: "created", id: "x", expires_at_ms: 1, revoked_count: 0 }),
         { status: 200, headers: { "content-type": "application/json" } });
     },
@@ -545,9 +549,18 @@ test("supabase adapter: RPC whitelist shape, no plaintext, no select", async () 
     { kind: "short", minuteBucketMs: T0, dayBucketMs: T0 });
   assert.equal(await store.purgeConfigCodes(
     { nowMs: T0, retryWindowMs: 600000 }), 3);
+  const st = await store.statusConfigCode(
+    { kind: "short", codeHashes: [hash], nowMs: T0 });
+  assert.equal(st.state, "active");
+  assert.deepEqual(calls.at(-1).body,
+    { p_kind: "short", p_code_hashes: [hash], p_now_ms: T0 });
+  await store.logConfigCodeEvent({ eventType: "redeem_attempt",
+    kind: "short", recordId: null, outcome: "failed",
+    reason: "rate_limited", atMs: T0 });
   assert.deepEqual(calls.map((c) => c.url.split("/rpc/")[1]), [
     "tryon_create_config_code", "tryon_redeem_config_code",
     "tryon_reset_config_code_rate", "tryon_purge_config_codes",
+    "tryon_config_code_status", "tryon_log_config_code_event",
   ]);
   await assert.rejects(store.select("tryon_config_codes", "select=*"),
     /not whitelisted/);
@@ -561,7 +574,8 @@ test("supabase adapter: RPC whitelist shape, no plaintext, no select", async () 
 test("schema.sql: config code tables locked, RPCs definer + service_role only", () => {
   const sql = readFileSync(
     new URL("../supabase/schema.sql", import.meta.url), "utf8");
-  for (const table of ["tryon_config_codes", "tryon_config_code_rate"]) {
+  for (const table of ["tryon_config_codes", "tryon_config_code_rate",
+      "tryon_config_code_events"]) {
     assert.ok(sql.includes(`create table if not exists public.${table}`), table);
     assert.ok(sql.includes(
       `alter table public.${table} enable row level security;`), table);
@@ -570,7 +584,8 @@ test("schema.sql: config code tables locked, RPCs definer + service_role only", 
   }
   assert.equal(/^\s*create policy/im.test(sql), false);
   for (const fn of ["tryon_create_config_code", "tryon_redeem_config_code",
-      "tryon_reset_config_code_rate", "tryon_purge_config_codes"]) {
+      "tryon_reset_config_code_rate", "tryon_purge_config_codes",
+      "tryon_config_code_status", "tryon_log_config_code_event"]) {
     const start = sql.indexOf(`create or replace function public.${fn}`);
     assert.ok(start >= 0, fn);
     const body = sql.slice(start, sql.indexOf("$$;", start));

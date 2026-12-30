@@ -590,8 +590,7 @@ export class SupabaseStore {
   async statusConfigCode({ kind, codeHashes, nowMs }) {
     if (kind !== "qr" && kind !== "short") throw new Error("config code kind");
     for (const hash of codeHashes) assertConfigCodeHash(hash);
-    const out = await this.rpc("tryon_config_code_status",
-  "tryon_log_config_code_event", {
+    const out = await this.rpc("tryon_config_code_status", {
       p_kind: kind, p_code_hashes: codeHashes, p_now_ms: nowMs,
     });
     const num = (v) => (v == null ? null : Number(v));

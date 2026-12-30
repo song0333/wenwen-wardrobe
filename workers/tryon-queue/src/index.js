@@ -2133,10 +2133,15 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       // write load instead of amplifying it.
       if (next === CONFIG_CODE_LIMITS.perIpPerMinute + 1 &&
           typeof store.logConfigCodeEvent === "function")
-        await store.logConfigCodeEvent({
-          eventType: "redeem_attempt", kind, recordId: null,
-          outcome: "failed", reason: "rate_limited", atMs: nowMs,
-        }).catch(() => {});
+        // Fire-and-forget with a short cap: a slow log write must
+        // never delay the 429 it is recording.
+        Promise.race([
+          store.logConfigCodeEvent({
+            eventType: "redeem_attempt", kind, recordId: null,
+            outcome: "failed", reason: "rate_limited", atMs: nowMs,
+          }),
+          new Promise((resolve) => setTimeout(resolve, 250)),
+        ]).catch(() => {});
       throw err.rateLimited();
     }
   }
