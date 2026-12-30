@@ -2132,7 +2132,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       // window writes an event, so the entry limiter still sheds
       // write load instead of amplifying it.
       if (next === CONFIG_CODE_LIMITS.perIpPerMinute + 1 &&
-          typeof store.logConfigCodeEvent === "function")
+          typeof store.logConfigCodeEvent === "function") {
         // Fire-and-forget with a short cap: a slow log write must
         // never delay the 429 it is recording.
         const write = store.logConfigCodeEvent({
@@ -2142,6 +2142,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
         if (ctx?.waitUntil) ctx.waitUntil(write);
         else Promise.race([write,
           new Promise((resolve) => setTimeout(resolve, 250))]).catch(() => {});
+      }
       throw err.rateLimited();
     }
   }
