@@ -200,6 +200,27 @@ create table if not exists public.tryon_config_code_rate (
   primary key (kind, window_kind, bucket_start_ms)
 );
 
+-- Config-code observability (#680): issuance ledger + redeem attempt
+-- log in one append-only table. event_type: issued / revoked /
+-- redeem_attempt. Rows carry record id, kind, outcome and failure
+-- reason only -- never a plaintext code, config, or client IP.
+create table if not exists public.tryon_config_code_events (
+  id bigint generated always as identity primary key,
+  event_type text not null
+    check (event_type in ('issued', 'revoked', 'redeem_attempt')),
+  kind text check (kind is null or kind in ('qr', 'short')),
+  record_id uuid,
+  outcome text not null,
+  reason text check (reason is null or reason in
+    ('superseded', 'wrong_code', 'expired', 'revoked',
+     'already_redeemed', 'wrong_idempotency', 'rate_limited')),
+  at_ms bigint not null
+);
+create index if not exists tryon_config_code_events_record_idx
+  on public.tryon_config_code_events (record_id, at_ms);
+create index if not exists tryon_config_code_events_at_idx
+  on public.tryon_config_code_events (at_ms);
+
 -- ------------------------------------------------------------ RLS全锁
 alter table public.tryon_devices enable row level security;
 alter table public.tryon_jobs enable row level security;
@@ -210,6 +231,7 @@ alter table public.tryon_audit enable row level security;
 alter table public.tryon_usage_daily enable row level security;
 alter table public.tryon_config_codes enable row level security;
 alter table public.tryon_config_code_rate enable row level security;
+alter table public.tryon_config_code_events enable row level security;
 -- Intentionally NO create policy statements: with RLS enabled and no
 -- policy, anon/authenticated can read and write nothing.
 revoke all on public.tryon_devices from public, anon, authenticated;
@@ -221,6 +243,7 @@ revoke all on public.tryon_audit from public, anon, authenticated;
 revoke all on public.tryon_usage_daily from public, anon, authenticated;
 revoke all on public.tryon_config_codes from public, anon, authenticated;
 revoke all on public.tryon_config_code_rate from public, anon, authenticated;
+revoke all on public.tryon_config_code_events from public, anon, authenticated;
 
 -- --------------------------------------------------------- private bucket
 -- Private bucket, no public policy. All object access goes through
@@ -1209,6 +1232,10 @@ begin
                  or short_code_hash = p_short_hash) then
     return jsonb_build_object('status', 'conflict');
   end if;
+  insert into public.tryon_config_code_events
+    (event_type, kind, record_id, outcome, reason, at_ms)
+  select 'revoked', null, id, 'revoked', 'superseded', p_created_ms
+    from public.tryon_config_codes where revoked_at_ms is null;
   update public.tryon_config_codes
      set revoked_at_ms = p_created_ms, config_ciphertext = null
    where revoked_at_ms is null;
@@ -1219,6 +1246,9 @@ begin
   values
     (p_id, p_qr_hash, p_short_hash, p_ciphertext,
      p_crypto_key_version, p_created_ms, p_expires_ms);
+  insert into public.tryon_config_code_events
+    (event_type, kind, record_id, outcome, reason, at_ms)
+  values ('issued', null, p_id, 'created', null, p_created_ms);
   return jsonb_build_object(
     'status', 'created', 'id', p_id,
     'expires_at_ms', p_expires_ms, 'revoked_count', v_revoked);
@@ -1277,6 +1307,9 @@ begin
     public.tryon_config_code_rate.attempt_count + 1
   returning attempt_count into v_day;
   if v_minute > p_minute_limit or v_day > p_day_limit then
+    insert into public.tryon_config_code_events
+      (event_type, kind, record_id, outcome, reason, at_ms)
+    values ('redeem_attempt', p_kind, null, 'failed', 'rate_limited', p_now_ms);
     return jsonb_build_object('status', 'rate_limited');
   end if;
   -- Candidate hashes span key versions; the same short code
@@ -1290,6 +1323,9 @@ begin
    limit 1
    for update;
   if not found then
+    insert into public.tryon_config_code_events
+      (event_type, kind, record_id, outcome, reason, at_ms)
+    values ('redeem_attempt', p_kind, null, 'failed', 'wrong_code', p_now_ms);
     return jsonb_build_object('status', 'not_found');
   end if;
   if v_record.revoked_at_ms is not null
@@ -1297,10 +1333,20 @@ begin
      or v_record.config_ciphertext is null then
     update public.tryon_config_codes set config_ciphertext = null
      where id = v_record.id;
+    insert into public.tryon_config_code_events
+      (event_type, kind, record_id, outcome, reason, at_ms)
+    values ('redeem_attempt', p_kind, v_record.id, 'failed',
+      case when v_record.revoked_at_ms is not null then 'revoked'
+           when p_now_ms >= v_record.expires_at_ms then 'expired'
+           else 'already_redeemed' end, p_now_ms);
     return jsonb_build_object('status', 'not_found');
   end if;
   v_idem := p_idempotency_hashes ->> v_record.crypto_key_version::text;
   if v_idem is null or v_idem !~ '^[0-9a-f]{64}$' then
+    insert into public.tryon_config_code_events
+      (event_type, kind, record_id, outcome, reason, at_ms)
+    values ('redeem_attempt', p_kind, v_record.id, 'failed',
+      'wrong_idempotency', p_now_ms);
     return jsonb_build_object('status', 'not_found');
   end if;
   if v_record.redeemed_at_ms is null then
@@ -1321,12 +1367,62 @@ begin
       update public.tryon_config_codes set config_ciphertext = null
        where id = v_record.id;
     end if;
+    insert into public.tryon_config_code_events
+      (event_type, kind, record_id, outcome, reason, at_ms)
+    values ('redeem_attempt', p_kind, v_record.id, 'failed',
+      case when v_record.idempotency_key_hash is distinct from v_idem
+           then 'wrong_idempotency' else 'already_redeemed' end, p_now_ms);
     return jsonb_build_object('status', 'not_found');
   end if;
+  insert into public.tryon_config_code_events
+    (event_type, kind, record_id, outcome, reason, at_ms)
+  values ('redeem_attempt', p_kind, v_record.id, 'ok', null, p_now_ms);
   return jsonb_build_object(
     'status', 'ok', 'record_id', v_record.id,
     'ciphertext', v_record.config_ciphertext,
     'crypto_key_version', v_record.crypto_key_version,
+    'redeem_count', v_record.redeem_count);
+end;
+$$;
+
+-- Operator-only status (#680): classify without redeeming. The
+-- Worker route is master-token only; this RPC is service_role-only
+-- like the rest, so the App cannot enumerate codes through it.
+create or replace function public.tryon_config_code_status(
+  p_kind text, p_code_hashes text[], p_now_ms bigint)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare v_record public.tryon_config_codes;
+begin
+  if p_kind not in ('qr', 'short')
+     or p_code_hashes is null or cardinality(p_code_hashes) = 0
+     or cardinality(p_code_hashes) > 4
+     or exists (select 1 from unnest(p_code_hashes) as h
+                 where h !~ '^[0-9a-f]{64}$') then
+    return jsonb_build_object('status', 'invalid');
+  end if;
+  select * into v_record from public.tryon_config_codes
+   where (p_kind = 'qr' and qr_code_hash = any (p_code_hashes))
+      or (p_kind = 'short' and short_code_hash = any (p_code_hashes))
+   order by (revoked_at_ms is not null), created_at_ms desc
+   limit 1;
+  if not found then
+    return jsonb_build_object('status', 'not_found');
+  end if;
+  return jsonb_build_object(
+    'status', 'ok',
+    'state', case when v_record.revoked_at_ms is not null then 'revoked'
+                  when p_now_ms >= v_record.expires_at_ms then 'expired'
+                  when v_record.redeemed_at_ms is not null then 'redeemed'
+                  else 'active' end,
+    'record_id', v_record.id,
+    'created_at_ms', v_record.created_at_ms,
+    'expires_at_ms', v_record.expires_at_ms,
+    'redeemed_at_ms', v_record.redeemed_at_ms,
+    'revoked_at_ms', v_record.revoked_at_ms,
     'redeem_count', v_record.redeem_count);
 end;
 $$;
@@ -1406,6 +1502,7 @@ revoke execute on function public.tryon_create_config_code(uuid, text, text, tex
 revoke execute on function public.tryon_redeem_config_code(text, text[], jsonb, bigint, bigint, bigint, int, int, bigint, int) from public, anon, authenticated;
 revoke execute on function public.tryon_reset_config_code_rate(text, bigint, bigint) from public, anon, authenticated;
 revoke execute on function public.tryon_purge_config_codes(bigint, bigint) from public, anon, authenticated;
+revoke execute on function public.tryon_config_code_status(text, text[], bigint) from public, anon, authenticated;
 grant execute on function public.tryon_create_job(jsonb) to service_role;
 grant execute on function public.tryon_claim(text, text, bigint, bigint) to service_role;
 grant execute on function public.tryon_claim(text, text, bigint, bigint, int) to service_role;
@@ -1431,3 +1528,4 @@ grant execute on function public.tryon_create_config_code(uuid, text, text, text
 grant execute on function public.tryon_redeem_config_code(text, text[], jsonb, bigint, bigint, bigint, int, int, bigint, int) to service_role;
 grant execute on function public.tryon_reset_config_code_rate(text, bigint, bigint) to service_role;
 grant execute on function public.tryon_purge_config_codes(bigint, bigint) to service_role;
+grant execute on function public.tryon_config_code_status(text, text[], bigint) to service_role;

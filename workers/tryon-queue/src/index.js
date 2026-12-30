@@ -1994,7 +1994,8 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     if (!store.supportsConfigCodes ||
         typeof store.createConfigCode !== "function" ||
         typeof store.redeemConfigCode !== "function" ||
-        typeof store.resetConfigCodeRate !== "function")
+        typeof store.resetConfigCodeRate !== "function" ||
+        typeof store.statusConfigCode !== "function")
       throw configCodeUnavailable();
   }
 
@@ -2104,6 +2105,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       await audit("config_code_created", null, "operator", nowMs);
       // Codes are returned exactly once, in this response only.
       return jsonResponse(201, {
+        recordId,
         qrCode,
         qrPayload: `wenwen-tryon://config-code?v=1&c=${qrCode}`,
         shortCode,
@@ -2187,6 +2189,47 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     }
     await audit("config_code_redeemed", null, "public", nowMs);
     return jsonResponse(200, { config: configText });
+  }
+
+  /** Operator-only status query (#680, master token via route
+   *  action "general"): classify a code as active/redeemed/revoked/
+   *  expired/not_found with timestamps, without redeeming it and
+   *  without returning config plaintext or ciphertext. Not exposed
+   *  to the App, so codes cannot be enumerated through it. */
+  async function statusConfigCode(request, nowMs) {
+    const entries = configCodeSecretEntries();
+    const body = await readStrictJsonBody(
+      request, CONFIG_CODE_LIMITS.redeemBodyBytes, new Set(["kind", "code"]));
+    const { kind, code } = body;
+    const codePattern = kind === "qr" ? LONG_CODE_PATTERN
+      : kind === "short" ? SHORT_CODE_PATTERN : null;
+    if (!codePattern || typeof code !== "string" || !codePattern.test(code))
+      throw err.invalid("状态查询请求格式不合法");
+    const codeHashes = [];
+    for (const entry of entries) {
+      const keys = await configCodeKeys(entry);
+      codeHashes.push(await configCodeHmacHex(
+        keys.hmacKey, kind === "qr" ? "long" : "short", code));
+    }
+    let out;
+    try {
+      out = await store.statusConfigCode({ kind, codeHashes, nowMs });
+    } catch {
+      throw configCodeUnavailable();
+    }
+    if (out?.status === "not_found")
+      return jsonResponse(200, { state: "not_found" });
+    if (out?.status !== "ok") throw configCodeUnavailable();
+    const isoOrNull = (ms) => (ms == null ? null : new Date(ms).toISOString());
+    await audit("config_code_status_checked", null, "operator", nowMs);
+    return jsonResponse(200, {
+      state: out.state, recordId: out.recordId,
+      createdAt: isoOrNull(out.createdAtMs),
+      expiresAt: isoOrNull(out.expiresAtMs),
+      redeemedAt: isoOrNull(out.redeemedAtMs),
+      revokedAt: isoOrNull(out.revokedAtMs),
+      redeemCount: out.redeemCount,
+    });
   }
 
   /** Operator quota reset (master token only, via route action):
@@ -2318,6 +2361,8 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       run: (req, _p, nowMs) => createConfigCode(req, nowMs) },
     { method: "POST", seg: ["v1", "operator", "config-codes", "rate-reset"], role: "operator", action: "general", cls: "config-code",
       run: (req, _p, nowMs) => resetConfigCodeRate(req, nowMs) },
+    { method: "POST", seg: ["v1", "operator", "config-codes", "status"], role: "operator", action: "general", cls: "config-code",
+      run: (req, _p, nowMs) => statusConfigCode(req, nowMs) },
   ];
 
   function matchRoute(method, seg) {

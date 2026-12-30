@@ -587,3 +587,70 @@ test("schema.sql: config code tables locked, RPCs definer + service_role only", 
   assert.ok(redeem.includes("for update"), "redeem locks the record row");
   assert.ok(redeem.includes("pg_advisory_xact_lock"), "create/redeem serialize");
 });
+
+// ------------------------------------------------- observability (#680)
+const statusReq = (token, kind, code) => req("/v1/operator/config-codes/status", {
+  token, body: JSON.stringify({ kind, code }),
+});
+
+test("status: active/redeemed/revoked/expired/not_found, master only", async () => {
+  const signer = await makeSigner();
+  const { handler, clock } = setup({ signer });
+  const pair = await createPair(handler, signer);
+  assert.ok(pair.recordId);
+  // App and scoped tokens cannot enumerate code state.
+  assert.equal((await handler(statusReq(APP, "short", pair.shortCode))).status, 403);
+  assert.equal((await handler(statusReq("read-token-for-tests", "short", pair.shortCode))).status, 403);
+  assert.equal((await handler(statusReq(null, "short", pair.shortCode))).status, 401);
+  let body = await (await handler(statusReq(OPERATOR, "short", pair.shortCode))).json();
+  assert.equal(body.state, "active");
+  assert.equal(body.recordId, pair.recordId);
+  assert.equal(body.redeemedAt, null);
+  // Unknown code: explicit not_found for the operator only.
+  body = await (await handler(statusReq(OPERATOR, "short", "99999999"))).json();
+  if (pair.shortCode !== "99999999") assert.equal(body.state, "not_found");
+  // Redeem, then status shows redeemed with timestamp; redeeming
+  // again with a different idempotency key still 404s publicly.
+  assert.equal((await handler(redeemReq("short", pair.shortCode, idem(1)))).status, 200);
+  body = await (await handler(statusReq(OPERATOR, "qr", pair.qrCode))).json();
+  assert.equal(body.state, "redeemed");
+  assert.equal(Date.parse(body.redeemedAt), T0);
+  assert.equal(body.redeemCount, 1);
+  assert.equal((await handler(redeemReq("short", pair.shortCode, idem(2)))).status, 404);
+  // Reissue revokes the old pair; status distinguishes revoked.
+  const pair2 = await createPair(handler, signer);
+  body = await (await handler(statusReq(OPERATOR, "short", pair.shortCode))).json();
+  assert.equal(body.state, "revoked");
+  assert.equal(Date.parse(body.revokedAt), T0);
+  // Expiry is its own state, distinct from revoked.
+  clock.now = T0 + 72 * HOUR;
+  body = await (await handler(statusReq(OPERATOR, "short", pair2.shortCode))).json();
+  assert.equal(body.state, "expired");
+});
+
+test("events: ledger and attempt log classify failures, no plaintext", async () => {
+  const signer = await makeSigner();
+  const { handler, store } = setup({ signer });
+  const pair = await createPair(handler, signer);
+  await handler(redeemReq("short", "00000000", idem(3)));
+  await handler(redeemReq("short", pair.shortCode, idem(4)));
+  await handler(redeemReq("short", pair.shortCode, idem(5)));
+  const pair2 = await createPair(handler, signer);
+  await handler(redeemReq("short", pair.shortCode, idem(6)));
+  const events = store.configCodeEvents;
+  assert.deepEqual(events.map((e) => [e.eventType, e.outcome, e.reason]), [
+    ["issued", "created", null],
+    ["redeem_attempt", "failed", "wrong_code"],
+    ["redeem_attempt", "ok", null],
+    ["redeem_attempt", "failed", "wrong_idempotency"],
+    ["revoked", "revoked", "superseded"],
+    ["issued", "created", null],
+    ["redeem_attempt", "failed", "revoked"],
+  ]);
+  assert.equal(events[0].recordId, pair.recordId);
+  assert.equal(events[5].recordId, pair2.recordId);
+  const dump = JSON.stringify(events);
+  assert.equal(dump.includes(pair.shortCode), false);
+  assert.equal(dump.includes(pair.qrCode), false);
+  assert.equal(dump.includes(pair2.shortCode), false);
+});

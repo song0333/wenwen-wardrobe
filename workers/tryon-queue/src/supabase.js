@@ -51,6 +51,7 @@ const RPC_FUNCTIONS = new Set([
   "tryon_redeem_config_code",
   "tryon_reset_config_code_rate",
   "tryon_purge_config_codes",
+  "tryon_config_code_status",
 ]);
 
 // Object paths are server-generated and content-addressed. Anything
@@ -578,6 +579,22 @@ export class SupabaseStore {
     };
   }
 
+  async statusConfigCode({ kind, codeHashes, nowMs }) {
+    if (kind !== "qr" && kind !== "short") throw new Error("config code kind");
+    for (const hash of codeHashes) assertConfigCodeHash(hash);
+    const out = await this.rpc("tryon_config_code_status", {
+      p_kind: kind, p_code_hashes: codeHashes, p_now_ms: nowMs,
+    });
+    const num = (v) => (v == null ? null : Number(v));
+    return {
+      status: out?.status ?? "error", state: out?.state ?? null,
+      recordId: out?.record_id ?? null,
+      createdAtMs: num(out?.created_at_ms), expiresAtMs: num(out?.expires_at_ms),
+      redeemedAtMs: num(out?.redeemed_at_ms), revokedAtMs: num(out?.revoked_at_ms),
+      redeemCount: out?.redeem_count ?? null,
+    };
+  }
+
   async resetConfigCodeRate({ kind, minuteBucketMs, dayBucketMs }) {
     if (!["qr", "short", "all"].includes(kind))
       throw new Error("config code kind");
@@ -589,7 +606,8 @@ export class SupabaseStore {
   }
 
   async purgeConfigCodes({ nowMs, retryWindowMs }) {
-    const out = await this.rpc("tryon_purge_config_codes", {
+    const out = await this.rpc("tryon_purge_config_codes",
+  "tryon_config_code_status", {
       p_now_ms: nowMs, p_retry_window_ms: retryWindowMs,
     });
     return typeof out === "number" ? out : 0;
