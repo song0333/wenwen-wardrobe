@@ -49,6 +49,7 @@ DashScope 或任何生图 API。Marley 生图没有公开 API，这一点不因
 | POST | `/v1/markers/:markerId/revoke` | App | 撤销单个标记并删缓存对象 |
 | POST | `/v1/operator/config-codes` | 旁聊主令牌 | 申请一次性配置兑换码对（#645），见下节；作用域令牌 403 |
 | POST | `/v1/operator/config-codes/rate-reset` | 旁聊主令牌 | 重置兑换限速额度（#645）；作用域令牌 403 |
+| POST | `/v1/operator/config-codes/status` | 旁聊主令牌 | 只读查码状态（#680）：active/redeemed/revoked/expired/not_found 加各时间戳；不兑换、不回配置，App 与作用域令牌 403 |
 | POST | `/v1/config-codes/redeem` | 无令牌 | 凭一次性码兑换签名配置原文（#645），全仓唯一免鉴权路由，精确匹配 |
 
 路由是显式白名单表（方法加路径形状加角色加旁聊动作类），表外
@@ -141,7 +142,8 @@ App 侧查不存在的 id 和格式错误的 id 都返回同样的 404，
   `key_id`、导入期限已过一律 422 不落库。码过期时间
   申请时固定为 `min(申请加 72 小时, 签名内
   import_deadline)` 落库，兑换只读固定值。响应
-  `{qrCode, qrPayload, shortCode, expiresAt}` 只回一次。
+  `{recordId, qrCode, qrPayload, shortCode, expiresAt}` 只回一次，
+  `recordId` 供签发台账关联。
 - 兑换 `POST /v1/config-codes/redeem` 是全仓唯一免鉴权
   路由，只精确匹配这一条方法加路径（尾斜杠、子路径、
   其他方法仍走鉴权后 404）。请求体上限 1KB，
@@ -534,3 +536,27 @@ body 上限与重复字段、密钥轮换、Supabase RPC 形态与 schema
   清理前先确认没有在途请求。（备选路径同理删 R2 桶内
   全部对象和 D1 表数据。）
 - 停用后在 #261 记录停用日期和删除核对结果。
+
+## 配置码失效排查（#680）
+
+码失效时按固定顺序查，不再排除法猜：
+
+1. 签发台账：`tryon_config_code_events` 里 `event_type='issued'`
+   的行确认这对码的 record_id 与签发时间，截止时间用
+   `record_id = tryon_config_codes.id` 关联码表查
+   `expires_at_ms`（事件行本身不存截止时间）；同表
+   `event_type='revoked'` 行说明旧对被哪次重签撤销。
+2. 状态查询：主令牌调 `POST /v1/operator/config-codes/status`
+   （`{"kind":"short"|"qr","code":"..."}`），回
+   active/redeemed/revoked/expired/not_found 与
+   createdAt/expiresAt/redeemedAt/revokedAt/redeemCount。
+   只读不兑换，不回配置；App 与作用域令牌 403，防枚举。
+3. 兑换日志：同表 `event_type='redeem_attempt'` 行按时间看
+   每次尝试的结果与失败分类（wrong_code/expired/revoked/
+   already_redeemed/wrong_idempotency/rate_limited）。
+
+事件表只存 record_id、kind、结果与分类，不存明文码、配置
+或客户端 IP；RLS 全锁、只授 service_role。对外兑换失败
+仍统一同形 404，分类只进日志与 operator 查询。
+部署注意：新 schema（事件表加新 RPC）须与 Worker 同批
+上线，旧 schema 上 status 接口回 503 失败关闭。

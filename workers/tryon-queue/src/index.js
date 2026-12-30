@@ -1994,7 +1994,8 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     if (!store.supportsConfigCodes ||
         typeof store.createConfigCode !== "function" ||
         typeof store.redeemConfigCode !== "function" ||
-        typeof store.resetConfigCodeRate !== "function")
+        typeof store.resetConfigCodeRate !== "function" ||
+        typeof store.statusConfigCode !== "function")
       throw configCodeUnavailable();
   }
 
@@ -2104,6 +2105,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       await audit("config_code_created", null, "operator", nowMs);
       // Codes are returned exactly once, in this response only.
       return jsonResponse(201, {
+        recordId,
         qrCode,
         qrPayload: `wenwen-tryon://config-code?v=1&c=${qrCode}`,
         shortCode,
@@ -2116,7 +2118,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
   /** Per-IP soft bucket (per isolate, 5/minute per kind). The hard
    *  global caps live in the store transaction; this layer only
    *  sheds obvious single-source spam before it writes to the DB. */
-  async function checkRedeemIpLimit(request, kind, nowMs) {
+  async function checkRedeemIpLimit(request, kind, nowMs, ctx = null) {
     const ip = request.headers.get("cf-connecting-ip") ?? "";
     const windowStart = Math.floor(nowMs / 60000);
     const key = await sha256Hex(encoder.encode(`${kind}|${ip}|${windowStart}`));
@@ -2125,10 +2127,27 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     if (redeemIpBuckets.size > 5000)
       for (const [k, v] of redeemIpBuckets)
         if (v.windowStart !== windowStart) redeemIpBuckets.delete(k);
-    if (next > CONFIG_CODE_LIMITS.perIpPerMinute) throw err.rateLimited();
+    if (next > CONFIG_CODE_LIMITS.perIpPerMinute) {
+      // Bounded attempt log (#680): only the first trip per IP
+      // window writes an event, so the entry limiter still sheds
+      // write load instead of amplifying it.
+      if (next === CONFIG_CODE_LIMITS.perIpPerMinute + 1 &&
+          typeof store.logConfigCodeEvent === "function") {
+        // Fire-and-forget with a short cap: a slow log write must
+        // never delay the 429 it is recording.
+        const write = store.logConfigCodeEvent({
+          eventType: "redeem_attempt", kind, recordId: null,
+          outcome: "failed", reason: "rate_limited", atMs: nowMs,
+        }).catch(() => {});
+        if (ctx?.waitUntil) ctx.waitUntil(write);
+        else Promise.race([write,
+          new Promise((resolve) => setTimeout(resolve, 250))]).catch(() => {});
+      }
+      throw err.rateLimited();
+    }
   }
 
-  async function redeemConfigCode(request, nowMs) {
+  async function redeemConfigCode(request, nowMs, ctx = null) {
     const entries = configCodeSecretEntries();
     const body = await readStrictJsonBody(
       request, CONFIG_CODE_LIMITS.redeemBodyBytes,
@@ -2141,7 +2160,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
         typeof idempotencyKey !== "string" ||
         !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey))
       throw err.invalid("兑换请求格式不合法");
-    await checkRedeemIpLimit(request, kind, nowMs);
+    await checkRedeemIpLimit(request, kind, nowMs, ctx);
     const codeHashes = [];
     const idempotencyHashes = {};
     for (const entry of entries) {
@@ -2187,6 +2206,47 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
     }
     await audit("config_code_redeemed", null, "public", nowMs);
     return jsonResponse(200, { config: configText });
+  }
+
+  /** Operator-only status query (#680, master token via route
+   *  action "general"): classify a code as active/redeemed/revoked/
+   *  expired/not_found with timestamps, without redeeming it and
+   *  without returning config plaintext or ciphertext. Not exposed
+   *  to the App, so codes cannot be enumerated through it. */
+  async function statusConfigCode(request, nowMs) {
+    const entries = configCodeSecretEntries();
+    const body = await readStrictJsonBody(
+      request, CONFIG_CODE_LIMITS.redeemBodyBytes, new Set(["kind", "code"]));
+    const { kind, code } = body;
+    const codePattern = kind === "qr" ? LONG_CODE_PATTERN
+      : kind === "short" ? SHORT_CODE_PATTERN : null;
+    if (!codePattern || typeof code !== "string" || !codePattern.test(code))
+      throw err.invalid("状态查询请求格式不合法");
+    const codeHashes = [];
+    for (const entry of entries) {
+      const keys = await configCodeKeys(entry);
+      codeHashes.push(await configCodeHmacHex(
+        keys.hmacKey, kind === "qr" ? "long" : "short", code));
+    }
+    let out;
+    try {
+      out = await store.statusConfigCode({ kind, codeHashes, nowMs });
+    } catch {
+      throw configCodeUnavailable();
+    }
+    if (out?.status === "not_found")
+      return jsonResponse(200, { state: "not_found" });
+    if (out?.status !== "ok") throw configCodeUnavailable();
+    const isoOrNull = (ms) => (ms == null ? null : new Date(ms).toISOString());
+    await audit("config_code_status_checked", null, "operator", nowMs);
+    return jsonResponse(200, {
+      state: out.state, recordId: out.recordId,
+      createdAt: isoOrNull(out.createdAtMs),
+      expiresAt: isoOrNull(out.expiresAtMs),
+      redeemedAt: isoOrNull(out.redeemedAtMs),
+      revokedAt: isoOrNull(out.revokedAtMs),
+      redeemCount: out.redeemCount,
+    });
   }
 
   /** Operator quota reset (master token only, via route action):
@@ -2318,6 +2378,8 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       run: (req, _p, nowMs) => createConfigCode(req, nowMs) },
     { method: "POST", seg: ["v1", "operator", "config-codes", "rate-reset"], role: "operator", action: "general", cls: "config-code",
       run: (req, _p, nowMs) => resetConfigCodeRate(req, nowMs) },
+    { method: "POST", seg: ["v1", "operator", "config-codes", "status"], role: "operator", action: "general", cls: "config-code",
+      run: (req, _p, nowMs) => statusConfigCode(req, nowMs) },
   ];
 
   function matchRoute(method, seg) {
@@ -2346,7 +2408,7 @@ export function createHandler({ store, env = {}, now = () => Date.now(), log = d
       // through to the authenticated router below, so the public
       // surface cannot grow by prefix or normalization accident.
       if (method === "POST" && url.pathname === "/v1/config-codes/redeem")
-        return await redeemConfigCode(request, nowMs);
+        return await redeemConfigCode(request, nowMs, ctx);
       const matched = matchRoute(method, seg);
       // Authenticate against the matched route's role; unmatched
       // paths still require a valid app token before the 404, so

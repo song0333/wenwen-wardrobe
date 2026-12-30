@@ -165,6 +165,7 @@ export class MemoryStore {
     // buckets keyed `${kind}:${window}:${bucketStartMs}`.
     this.configCodes = new Map();
     this.configCodeRate = new Map();
+    this.configCodeEvents = []; // #680 ledger + attempt log (hashes only)
     this.supportsConsent = true;
     this.supportsMarkers = true;
     this.supportsUsage = true;
@@ -676,6 +677,9 @@ export class MemoryStore {
         record.revokedAtMs = createdAtMs;
         record.ciphertext = null; // revoked: ciphertext deleted now
         revokedCount++;
+        this.configCodeEvents.push({ eventType: "revoked", kind: null,
+          recordId: record.id, outcome: "revoked", reason: "superseded",
+          atMs: createdAtMs });
       }
     }
     this.configCodes.set(id, {
@@ -683,6 +687,9 @@ export class MemoryStore {
       createdAtMs, expiresAtMs, redeemedAtMs: null, redeemCount: 0,
       revokedAtMs: null, idempotencyHash: null,
     });
+    this.configCodeEvents.push({ eventType: "issued", kind: null,
+      recordId: id, outcome: "created", reason: null, atMs: createdAtMs,
+      expiresAtMs, revokedCount });
     return { status: "created", id, expiresAtMs, revokedCount };
   }
 
@@ -697,8 +704,13 @@ export class MemoryStore {
     const dayCount = (this.configCodeRate.get(dayKey) ?? 0) + 1;
     this.configCodeRate.set(minuteKey, minuteCount);
     this.configCodeRate.set(dayKey, dayCount);
-    if (minuteCount > minuteLimit || dayCount > dayLimit)
+    const logAttempt = (outcome, reason, recordId = null) =>
+      this.configCodeEvents.push({ eventType: "redeem_attempt", kind,
+        recordId, outcome, reason, atMs: nowMs });
+    if (minuteCount > minuteLimit || dayCount > dayLimit) {
+      logAttempt("failed", "rate_limited");
       return { status: "rate_limited" };
+    }
     const hashField = kind === "qr" ? "qrHash" : "shortHash";
     // Candidate hashes span key versions; prefer the unrevoked,
     // newest match (same short code reissued after a rotation).
@@ -707,16 +719,21 @@ export class MemoryStore {
       .sort((a, b) =>
         (a.revokedAtMs !== null) - (b.revokedAtMs !== null) ||
         b.createdAtMs - a.createdAtMs)[0] ?? null;
-    if (!record) return { status: "not_found" };
-    const terminal = record.revokedAtMs !== null ||
-      nowMs >= record.expiresAtMs || record.ciphertext === null;
-    if (terminal) {
+    if (!record) { logAttempt("failed", "wrong_code"); return { status: "not_found" }; }
+    if (record.revokedAtMs !== null || nowMs >= record.expiresAtMs ||
+        record.ciphertext === null) {
+      const reason = record.revokedAtMs !== null ? "revoked"
+        : nowMs >= record.expiresAtMs ? "expired" : "already_redeemed";
       record.ciphertext = null;
+      logAttempt("failed", reason, record.id);
       return { status: "not_found" };
     }
     const idempotencyHash =
       idempotencyHashes[String(record.cryptoKeyVersion)] ?? null;
-    if (idempotencyHash === null) return { status: "not_found" };
+    if (idempotencyHash === null) {
+      logAttempt("failed", "wrong_idempotency", record.id);
+      return { status: "not_found" };
+    }
     if (record.redeemedAtMs === null) {
       record.redeemedAtMs = nowMs;
       record.redeemCount = 1;
@@ -726,15 +743,41 @@ export class MemoryStore {
         record.idempotencyHash === idempotencyHash) {
       record.redeemCount++;
     } else {
+      const reason = record.idempotencyHash !== idempotencyHash
+        ? "wrong_idempotency" : "already_redeemed";
       if (nowMs > record.redeemedAtMs + retryWindowMs)
         record.ciphertext = null; // retry window over: delete ciphertext
+      logAttempt("failed", reason, record.id);
       return { status: "not_found" };
     }
+    logAttempt("ok", null, record.id);
     return {
       status: "ok", recordId: record.id, ciphertext: record.ciphertext,
       cryptoKeyVersion: record.cryptoKeyVersion,
       redeemCount: record.redeemCount,
     };
+  }
+
+  async logConfigCodeEvent({ eventType, kind, recordId, outcome, reason, atMs }) {
+    this.configCodeEvents.push({ eventType, kind, recordId, outcome, reason, atMs });
+  }
+
+  /** Operator-only status (#680): classify a code without redeeming
+   *  it. Never returns ciphertext or plaintext. */
+  async statusConfigCode({ kind, codeHashes, nowMs }) {
+    const hashField = kind === "qr" ? "qrHash" : "shortHash";
+    const record = [...this.configCodes.values()]
+      .filter((c) => codeHashes.includes(c[hashField]))
+      .sort((a, b) => (a.revokedAtMs !== null) - (b.revokedAtMs !== null) ||
+        b.createdAtMs - a.createdAtMs)[0] ?? null;
+    if (!record) return { status: "not_found" };
+    const state = record.revokedAtMs !== null ? "revoked"
+      : nowMs >= record.expiresAtMs ? "expired"
+      : record.redeemedAtMs !== null ? "redeemed" : "active";
+    return { status: "ok", state, recordId: record.id,
+      createdAtMs: record.createdAtMs, expiresAtMs: record.expiresAtMs,
+      redeemedAtMs: record.redeemedAtMs, revokedAtMs: record.revokedAtMs,
+      redeemCount: record.redeemCount };
   }
 
   /** Operator quota reset: clear the current minute/day buckets for
@@ -764,6 +807,8 @@ export class MemoryStore {
         purged++;
       }
     }
+    this.configCodeEvents = this.configCodeEvents.filter(
+      (e) => e.atMs >= nowMs - 90 * 24 * 60 * 60 * 1000);
     for (const key of this.configCodeRate.keys()) {
       const bucket = Number(key.split(":")[2]);
       if (bucket < nowMs - 2 * 24 * 60 * 60 * 1000)
