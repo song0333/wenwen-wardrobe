@@ -33,9 +33,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -98,7 +99,7 @@ import kotlinx.coroutines.launch
  * 衣橱类别二级页 A2（Issue #651，用户 2026-12-27 定版）：顶栏
  * 类别名加件数序号，大图 424dp 占屏高 53% 左右滑翻本件照片、
  * 最后一页介绍页，名称加爱心，两排 60dp 小图可见 10 件、选中
- * 粉框、超 10 件横向滚动露边，底部用它搭一套加编辑。常搭、
+ * 粉框、三列网格纵向滚动，底部用它搭一套加编辑。常搭、
  * 暂不推荐、记录穿着、复制、删除收右上菜单；标签详情点按进
  * 编辑页。落库动作全走宿主回调，与单品详情同一套，不复制。
  */
@@ -290,7 +291,7 @@ fun CategoryDetailScreen(
                         // 大图 424dp 占 800 屏高 53%；可用高不足时
                         // 弹性收缩保名称、小图与按钮一屏不滚动。
                         val reserved = WenwenTokens.WardrobeCategory.nameRowHeight +
-                            WenwenTokens.WardrobeCategory.thumbSize * 2 +
+                            WenwenTokens.WardrobeCategory.thumbHeight * 2 +
                             WenwenTokens.WardrobeCategory.thumbGap +
                             WenwenTokens.Size.primaryButtonHeight +
                             WenwenTokens.Spacing.compactGap * 2 +
@@ -980,7 +981,7 @@ private fun CategoryFieldRow(field: DetailField) {
     }
 }
 
-/** 两排小图：两件一列横向滚动，可见 10 件，选中粉框，露边提示。 */
+/** 小图网格：三列均分整行、行优先填充，纵向滚动，选中粉框。 */
 @Composable
 private fun CategoryThumbRows(
     items: List<ItemDetailData>,
@@ -990,91 +991,82 @@ private fun CategoryThumbRows(
     onSelect: (ItemDetailData) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
-    val columns = remember(items) { items.chunked(2) }
-    val listState = rememberLazyListState()
-    val currentColumn = items.indexOfFirst { it.id == currentId } / 2
+    val gridState = rememberLazyGridState()
+    val currentIndex = items.indexOfFirst { it.id == currentId }
     var lastAutoScrollId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(currentId, currentColumn) {
-        if (currentColumn < 0 || lastAutoScrollId == currentId) return@LaunchedEffect
+    LaunchedEffect(currentId, currentIndex) {
+        if (currentIndex < 0 || lastAutoScrollId == currentId) return@LaunchedEffect
         lastAutoScrollId = currentId
-        val visible = listState.layoutInfo.visibleItemsInfo.map { it.index }
-        if (currentColumn !in visible) {
-            listState.animateScrollToItem(currentColumn)
+        val visible = gridState.layoutInfo.visibleItemsInfo.map { it.index }
+        if (currentIndex !in visible) {
+            gridState.animateScrollToItem(currentIndex)
         }
     }
-    LazyRow(
-        state = listState,
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(WenwenTokens.WardrobeCategory.thumbColumns),
+        state = gridState,
         horizontalArrangement = Arrangement.spacedBy(
             WenwenTokens.WardrobeCategory.thumbGap,
         ),
-        modifier = Modifier.fillMaxWidth().semantics {
-            contentDescription = "本类单品，共 ${items.size} 件"
-        },
-    ) {
-        itemsIndexed(
-            columns,
-            key = { _, column -> column.first().id },
-            contentType = { _, _ -> "category-thumb-column" },
-        ) { _, column ->
-            Column(
-                verticalArrangement = Arrangement.spacedBy(
+        verticalArrangement = Arrangement.spacedBy(
+            WenwenTokens.WardrobeCategory.thumbGap,
+        ),
+        modifier = Modifier.fillMaxWidth()
+            .height(
+                WenwenTokens.WardrobeCategory.thumbHeight * 2 +
                     WenwenTokens.WardrobeCategory.thumbGap,
-                ),
+            )
+            .semantics {
+                contentDescription = "本类单品，共 ${items.size} 件"
+            },
+    ) {
+        items(items, key = { it.id }, contentType = { "category-thumb" }) { item ->
+            val selected = item.id == currentId
+            Box(
+                Modifier.fillMaxWidth()
+                    .height(WenwenTokens.WardrobeCategory.thumbHeight)
+                    .clip(WenwenTokens.Radius.smallSurface)
+                    .background(colors.productCardBackground)
+                    .then(
+                        if (selected) {
+                            Modifier.border(
+                                WenwenTokens.WardrobeCategory.thumbBorderWidth,
+                                colors.accent,
+                                WenwenTokens.Radius.smallSurface,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clickable(role = Role.Button) { onSelect(item) }
+                    .semantics {
+                        contentDescription = item.name
+                        this.selected = selected
+                    },
             ) {
-                column.forEach { item ->
-                    val selected = item.id == currentId
-                    Box(
-                        Modifier.size(WenwenTokens.WardrobeCategory.thumbSize)
-                            .clip(WenwenTokens.Radius.smallSurface)
-                            .background(colors.productCardBackground)
-                            .then(
-                                if (selected) {
-                                    Modifier.border(
-                                        WenwenTokens.WardrobeCategory
-                                            .thumbBorderWidth,
-                                        colors.accent,
-                                        WenwenTokens.Radius.smallSurface,
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .clickable(role = Role.Button) { onSelect(item) }
-                            .semantics {
-                                contentDescription = item.name
-                                this.selected = selected
-                            },
-                    ) {
-                        val bitmap = rememberItemPhoto(
-                            item.photoHash, photoFileFor,
-                            PhotoVariant.Thumbnail200,
-                        )
-                        when {
-                            bitmap != null -> Image(
-                                bitmap = bitmap,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            isDemo && item.imageRes != null -> Image(
-                                painter = painterResource(item.imageRes),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            else -> Icon(
-                                painter = painterResource(R.drawable.ic_dress),
-                                contentDescription = null,
-                                tint = colors.accentStrong,
-                                modifier = Modifier.align(Alignment.Center)
-                                    .size(WenwenTokens.Size.iconLarge),
-                            )
-                        }
-                    }
-                }
-                if (column.size == 1) {
-                    Spacer(
-                        Modifier.size(WenwenTokens.WardrobeCategory.thumbSize),
+                val bitmap = rememberItemPhoto(
+                    item.photoHash, photoFileFor,
+                    PhotoVariant.Thumbnail200,
+                )
+                when {
+                    bitmap != null -> Image(
+                        bitmap = bitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    isDemo && item.imageRes != null -> Image(
+                        painter = painterResource(item.imageRes),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    else -> Icon(
+                        painter = painterResource(R.drawable.ic_dress),
+                        contentDescription = null,
+                        tint = colors.accentStrong,
+                        modifier = Modifier.align(Alignment.Center)
+                            .size(WenwenTokens.Size.iconLarge),
                     )
                 }
             }
