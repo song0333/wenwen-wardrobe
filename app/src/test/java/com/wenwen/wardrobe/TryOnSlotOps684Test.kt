@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAuto
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.domain.tryon.TryOnGenerationRequest
 import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.theme.WenwenWardrobeTheme
 import com.wenwen.wardrobe.ui.today.GarmentKind
@@ -114,6 +115,28 @@ class TryOnSlotOps684Test {
         )
         assertEquals("outfit-1", restored?.outfit()?.id)
         assertTrue(restored?.explicitEmptySlots?.isEmpty() == true)
+    }
+
+    @Test fun legacyChannelRequestCarriesOmittedInstruction() {
+        // 旧通道（终审 P1）：只过滤 ID 不够，不穿部位与
+        // 禁止补衣说明必须进最终生成指令。
+        val removed = TryOnSlotState.fromOutfit(outfit())
+            .remove(MatchSlot.SHOES)
+        val request = TryOnGenerationRequest(
+            outfitId = removed.outfit().id,
+            itemIds = removed.wornItems.map { it.id },
+            omittedSlotLabels = removed.omittedLabels,
+        )
+        assertFalse("shoes" in request.itemIds)
+        assertEquals(
+            "不穿鞋，不要生成这些部位，也不要用其他衣服补上。",
+            request.generationInstruction,
+        )
+        assertEquals(
+            "",
+            TryOnGenerationRequest("o", listOf("top"))
+                .generationInstruction,
+        )
     }
 
     @Test fun allSlotsEmptyCannotGenerate() {
@@ -341,6 +364,25 @@ class TryOnSlotOps684UiTest {
         composeRule.onNodeWithContentDescription("不穿鞋").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("鞋，空着，点按加一件")
             .assertDoesNotExist()
+    }
+
+    @Test fun staleUndoDoesNotOverwriteLaterPick() {
+        // 终审 P2：叉掉外套后加回另一件，旧撤销失效，
+        // 不覆盖后续选择。
+        setTryOn()
+        composeRule.onNodeWithContentDescription("不穿外套")
+            .performClick()
+        composeRule
+            .onNodeWithContentDescription("外套，空着，点按加一件")
+            .performClick()
+        composeRule.onNodeWithText("米色风衣").performClick()
+        composeRule
+            .onNodeWithContentDescription("外套，米色风衣，点按换一件")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("撤销").performClick()
+        composeRule
+            .onNodeWithContentDescription("外套，米色风衣，点按换一件")
+            .assertIsDisplayed()
     }
 
     @Test fun tapCardOpensPickerAndTapItemSwaps() {

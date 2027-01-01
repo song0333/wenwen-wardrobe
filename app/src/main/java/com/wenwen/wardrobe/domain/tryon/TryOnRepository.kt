@@ -11,7 +11,18 @@ data class TryOnGenerationRequest(
     val outfitId: String,
     val itemIds: List<String>,
     val personPhotoHash: String? = null,
-)
+    /** 空槽不穿部位（Issue #684）：不送照片也要明示不要补上。 */
+    val omittedSlotLabels: List<String> = emptyList(),
+) {
+    /** 旧通道最终生成指令：不穿说明与半自动/手动同口径。 */
+    val generationInstruction: String
+        get() = if (omittedSlotLabels.isEmpty()) {
+            ""
+        } else {
+            "不穿" + omittedSlotLabels.joinToString("、") +
+                "，不要生成这些部位，也不要用其他衣服补上。"
+        }
+}
 
 enum class TryOnFailureReason {
     UNAVAILABLE,

@@ -245,9 +245,15 @@ fun TryOnScreen(
             actionLabel = "撤销",
             actionContentDescription = "撤销不穿${slot.label}",
             onAction = {
-                // 生成中不改槽位，生成完再改，不动已发出的请求。
-                if (!contentBusy) {
-                    slotState?.replace(slot, removedItem)
+                // 生成中不改槽位；撤销只认同一基准套且该槽
+                // 仍空着，后续加回或换套后旧撤销失效，
+                // 不覆盖后续选择（终审 P2）。
+                val now = slotState
+                if (!contentBusy && now != null &&
+                    now.base.id == current.base.id &&
+                    now.slots[slot] == null
+                ) {
+                    now.replace(slot, removedItem)
                         ?.let { applySlotState(it) }
                 }
             },
@@ -1423,6 +1429,7 @@ private fun TryOnContent(
                         TryOnGenerationRequest(
                             outfitId = retryOutfit.id,
                             itemIds = slots.wornItems.map { it.id },
+                            omittedSlotLabels = slots.omittedLabels,
                         ),
                     )
                 }
