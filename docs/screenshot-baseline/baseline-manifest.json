@@ -2462,7 +2462,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "b0f19d6315470635bc08720a670bfa573ccf8c7211cc35156e62383db936a7fd",
+      "sha256": "d5e100476eebd7140ac5233786f6eb0d3141bda239831df53cb66595a9da0704",
       "width": 361,
       "height": 800
     },
@@ -2475,7 +2475,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "4324fdb7402acfb343a409daa61e956450a62e098ba36b8327b63db783bc7db7",
+      "sha256": "4b41a8e030d2a445bb1b4c10bdbda02279cc5b8a96ed07cc6db65010dadf8514",
       "width": 361,
       "height": 800
     },
@@ -2488,7 +2488,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "756ad2ceb53fb9b68d4d3d51227e02a0ff93a4ffcb9a7ac7a662d4ea191910bd",
+      "sha256": "0270d1e6b963349ba80eed9ac21b07988d069ab3366cf192d5f4fce5312f5eaa",
       "width": 361,
       "height": 800
     },
@@ -2501,7 +2501,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "0a20deeb90a19642271a4911e678006e4fdc0dd7f140ff3e2ca2ecb18f2fa558",
+      "sha256": "ccff2b95ed172ca89beef781db9be28f4835a7ac144c0255eb34ec4e72ce7ab0",
       "width": 361,
       "height": 800
     },
@@ -2514,7 +2514,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "8c6621cb184858497c4b2d36df86058b72c053c078c39f43fd13f89c1ce6faa3",
+      "sha256": "4fc45ba8f41cb99291ac50eb4c4fc3c6ce2e67288436aa57200b6dc317349e3c",
       "width": 361,
       "height": 800
     },
@@ -2527,7 +2527,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "05026c9fd025c741f18e4e4503e17954e8a63e297e0d51b23dfcefca25cbc1e5",
+      "sha256": "5cd165bfbc404350ed9063dd4bd28b5888d910a763a06448b79717667647fb75",
       "width": 361,
       "height": 800
     },
