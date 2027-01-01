@@ -826,8 +826,10 @@ object WenwenTokens {
         val pageMargin: Dp = 16.dp       // 页左右边距，与二级顶栏边距一致
         val heroHeight: Dp = 424.dp      // 大图高，800 屏高占比 53%
         val heroMinHeight: Dp = 240.dp   // 小屏弹性收缩下限，保名称小图按钮一屏
-        val thumbSize: Dp = 60.dp        // 两排小图边长，可见 5 列共 10 件
-        val thumbGap: Dp = 4.dp          // 小图横纵间距，下一列露边约 9
+        val thumbSize: Dp = 60.dp        // 常搭组合小图边长
+        val thumbColumns: Int = 3        // 小图网格列数，三列均分整行
+        val thumbHeight: Dp = 84.dp      // 小图网格格高，361 宽格宽约 104
+        val thumbGap: Dp = 8.dp          // 小图网格横纵间距
         val thumbBorderWidth: Dp = 2.dp  // 选中小图粉框宽
         val nameRowHeight: Dp = 44.dp    // 名称加爱心行高，爱心热区 44
         val introPadding: Dp = 20.dp     // 介绍页白卡内距
