@@ -991,6 +991,11 @@ private fun CategoryThumbRows(
     onSelect: (ItemDetailData) -> Unit,
 ) {
     val colors = LocalWenwenColors.current
+    val visibleRows = minOf(
+        2,
+        (items.size + WenwenTokens.WardrobeCategory.thumbColumns - 1) /
+            WenwenTokens.WardrobeCategory.thumbColumns,
+    ).coerceAtLeast(1)
     val gridState = rememberLazyGridState()
     val currentIndex = items.indexOfFirst { it.id == currentId }
     var lastAutoScrollId by remember { mutableStateOf<String?>(null) }
@@ -1013,8 +1018,8 @@ private fun CategoryThumbRows(
         ),
         modifier = Modifier.fillMaxWidth()
             .height(
-                WenwenTokens.WardrobeCategory.thumbHeight * 2 +
-                    WenwenTokens.WardrobeCategory.thumbGap,
+                WenwenTokens.WardrobeCategory.thumbHeight * visibleRows +
+                    WenwenTokens.WardrobeCategory.thumbGap * (visibleRows - 1),
             )
             .semantics {
                 contentDescription = "本类单品，共 ${items.size} 件"
