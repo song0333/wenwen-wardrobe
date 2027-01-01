@@ -11,7 +11,18 @@ data class TryOnGenerationRequest(
     val outfitId: String,
     val itemIds: List<String>,
     val personPhotoHash: String? = null,
-)
+    /** 空槽不穿部位（Issue #684）：不送照片也要明示不要补上。 */
+    val omittedSlotLabels: List<String> = emptyList(),
+) {
+    /** 旧通道最终生成指令：不穿说明与半自动/手动同口径。 */
+    val generationInstruction: String
+        get() = if (omittedSlotLabels.isEmpty()) {
+            ""
+        } else {
+            "不穿" + omittedSlotLabels.joinToString("、") +
+                "，不要生成这些部位，也不要用其他衣服补上。"
+        }
+}
 
 enum class TryOnFailureReason {
     UNAVAILABLE,
@@ -31,6 +42,13 @@ sealed interface TryOnGenerationResult {
 }
 
 interface TryOnRepository {
+    /**
+     * 生成实现必须把 request.generationInstruction 拼入
+     * 最终提示词（Issue #684）：空槽不送照片不等于不穿，
+     * 不拼指令生成端会自行补衣。生产实现目前未接通
+     * （UnavailableTryOnRepository 诚实失败，无传输层），
+     * 接通时此契约即消费端验收口径。
+     */
     suspend fun generate(request: TryOnGenerationRequest): TryOnGenerationResult
 }
 

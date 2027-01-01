@@ -114,6 +114,7 @@ import com.wenwen.wardrobe.ui.shuffle.ShuffleUiState
 import com.wenwen.wardrobe.ui.today.GarmentKind
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
+import com.wenwen.wardrobe.ui.today.demoTodayOutfits
 import com.wenwen.wardrobe.data.tryon.TryOnQueueStore
 import com.wenwen.wardrobe.data.tryon.TryOnSemiAutoStore
 import com.wenwen.wardrobe.ui.tryon.TryOnGenerationState
@@ -123,6 +124,7 @@ import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
 import com.wenwen.wardrobe.ui.tryon.TryOnEntryState
+import com.wenwen.wardrobe.ui.tryon.resolveTryOnSwapEmptySlots
 import com.wenwen.wardrobe.ui.tryon.tryOnEntryState
 import com.wenwen.wardrobe.ui.components.AddEntry
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
@@ -536,6 +538,12 @@ fun WenwenApp(
     }
     var tryOnLockedEmptySlots by remember {
         mutableStateOf<Set<MatchSlot>>(emptySet())
+    }
+    // 试穿槽位编辑后的当前组合（Issue #684）：试穿页会话
+    // 持有槽位状态，宿主只同步组合供换一套认当前件与留空；
+    // 入口套不变，进页与换套成功时清掉，不回写搭配页。
+    var tryOnEditedOutfit by remember {
+        mutableStateOf<TodayOutfit?>(null)
     }
     // 喜欢页真数据（Issue #168）：单独观察喜欢流只认 isLiked，与收藏
     // 双列表不合并；失败单独记保留上一份，重新读取真重订喜欢流与单品流。
@@ -4006,6 +4014,7 @@ fun WenwenApp(
                 isLiked = merge.isLiked,
             )
         }
+        tryOnEditedOutfit = null
         tryOnFinalizeError = null
         navigator.navigate(WenwenRoute.TryOn)
     }
@@ -4026,6 +4035,7 @@ fun WenwenApp(
                 isLiked = merge.isLiked,
             )
         }
+        tryOnEditedOutfit = null
         tryOnFinalizeError = null
     }
     val route = navState.currentEntry.route
@@ -4625,7 +4635,6 @@ fun WenwenApp(
                             }
                         }
                     },
-                    onOpenItem = ::openItem,
                     modifier = Modifier.fillMaxSize(),
                     initialState = if (tryOnOutfits.isEmpty()) {
                         TryOnUiState.Empty
@@ -4658,21 +4667,50 @@ fun WenwenApp(
                         null
                     } else {
                         {
-                            val current = tryOnSelectedOutfit
+                            // 换一套认槽位编辑后的当前组合
+                            // （Issue #684）：叉掉的槽留空不回填，
+                            // 换上的件按锁定交集处理；四槽全空时
+                            // 从入口套重新换一套，不困在空组合。
+                            val edited = tryOnEditedOutfit
+                            val editedWornIds = edited?.items
+                                ?.filter {
+                                    it.category?.let { category ->
+                                        matchSlotFor(category) in
+                                            matchVisibleSlots
+                                    } == true
+                                }
+                                ?.map { it.id }
+                                .orEmpty()
+                            val current = if (
+                                edited != null && editedWornIds.isNotEmpty()
+                            ) {
+                                edited
+                            } else {
+                                tryOnSelectedOutfit
+                            }
                             if (current == null) {
                                 MatchSwapOutcome.NoAlternative(
                                     "先选一套搭配，再换一套。",
                                 )
                             } else {
+                                val (swapExplicitEmpty, swapLockedEmpty) =
+                                    resolveTryOnSwapEmptySlots(
+                                        hasEditedOutfit = edited != null,
+                                        editedWornCount =
+                                            editedWornIds.size,
+                                        explicitEmptySlots =
+                                            tryOnExplicitEmptySlots,
+                                        lockedEmptySlots =
+                                            tryOnLockedEmptySlots,
+                                    )
                                 val outcome = matchController
                                     .swapTryOnOutfit(
                                         currentItemIds =
                                             current.items.map { it.id },
                                         lockedItemIds = tryOnLockedItemIds,
                                         explicitEmptySlots =
-                                            tryOnExplicitEmptySlots,
-                                        lockedEmptySlots =
-                                            tryOnLockedEmptySlots,
+                                            swapExplicitEmpty,
+                                        lockedEmptySlots = swapLockedEmpty,
                                     )
                                 if (outcome is
                                     MatchSwapOutcome.Swapped
@@ -4682,11 +4720,70 @@ fun WenwenApp(
                                             outcome.outfit.items
                                                 .map { it.id }.toSet(),
                                         )
+                                    val outcomeSlots =
+                                        outcome.outfit.items
+                                            .mapNotNull { item ->
+                                                item.category?.let {
+                                                    matchSlotFor(it)
+                                                }
+                                            }
+                                            .toSet()
+                                    tryOnExplicitEmptySlots =
+                                        tryOnExplicitEmptySlots.filter {
+                                            it !in outcomeSlots
+                                        }.toSet()
+                                    tryOnLockedEmptySlots =
+                                        tryOnLockedEmptySlots.intersect(
+                                            tryOnExplicitEmptySlots,
+                                        )
                                     replaceTryOnOutfit(outcome.outfit)
                                 }
                                 outcome
                             }
                         }
+                    },
+                    // 换衣页候选池（Issue #684）：真实衣橱走
+                    // Room 未删单品同一映射，演示走演示套单品；
+                    // 衣橱还没读出来给空值，换衣页明示整理中。
+                    slotCandidates = {
+                        when {
+                            tryOnIsDemo -> demoTodayOutfits
+                                .flatMap { it.items }
+                                .distinctBy { it.id }
+                            roomItems == null -> null
+                            else -> roomItems.orEmpty()
+                                .filter { it.deletedAt == null }
+                                .map { item ->
+                                    TodayItem(
+                                        name = item.name,
+                                        detail = item.colorName ?: "",
+                                        kind = when (
+                                            matchSlotFor(item.category)
+                                        ) {
+                                            MatchSlot.TOP ->
+                                                GarmentKind.TOP
+                                            MatchSlot.BOTTOM ->
+                                                GarmentKind.BOTTOM
+                                            MatchSlot.OUTERWEAR ->
+                                                GarmentKind.COAT
+                                            MatchSlot.SHOES ->
+                                                GarmentKind.SHOES
+                                            MatchSlot.ACCESSORY ->
+                                                GarmentKind.BAG
+                                        },
+                                        id = item.id,
+                                        photoHash = item.photoHash
+                                            .takeIf { it.isNotBlank() },
+                                        category = item.category,
+                                        warmth = item.tagParams?.warmth,
+                                    )
+                                }
+                        }
+                    },
+                    initialExplicitEmptySlots = tryOnExplicitEmptySlots,
+                    onSlotOutfitChanged = { outfit, explicitEmpty ->
+                        tryOnEditedOutfit = outfit
+                        tryOnExplicitEmptySlots = explicitEmpty
                     },
                 )
                 tryOnFinalizeError?.let { message ->

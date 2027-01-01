@@ -276,10 +276,14 @@ class TryOnSemiAutoClient(
         outfitId: String,
         itemNames: List<String>,
         photos: List<TryOnSemiAuto.UploadPhoto>,
+        omittedSlotLabels: List<String> = emptyList(),
     ): TryOnHttpResponse = ensureEnrolled() ?: transport.postMultipart(
         url = "${base()}/v1/requests",
         token = token(),
-        metaJson = TryOnSemiAuto.metaJson(requestId, outfitId, itemNames, photos, deviceId()),
+        metaJson = TryOnSemiAuto.metaJson(
+            requestId, outfitId, itemNames, photos, deviceId(),
+            omittedSlotLabels,
+        ),
         photos = photos,
         headers = deviceHeaders(),
     )
@@ -317,10 +321,14 @@ class TryOnSemiAutoClient(
         itemNames: List<String>,
         entries: List<TryOnSemiAuto.PhotoEntry>,
         inlinePhotos: List<TryOnSemiAuto.UploadPhoto>,
+        omittedSlotLabels: List<String> = emptyList(),
     ): TryOnHttpResponse = ensureEnrolled() ?: transport.postMultipart(
         url = "${base()}/v1/requests",
         token = token(),
-        metaJson = TryOnSemiAuto.metaJsonWithEntries(requestId, outfitId, itemNames, entries, deviceId()),
+        metaJson = TryOnSemiAuto.metaJsonWithEntries(
+            requestId, outfitId, itemNames, entries, deviceId(),
+            omittedSlotLabels,
+        ),
         photos = inlinePhotos,
         headers = deviceHeaders(),
     )

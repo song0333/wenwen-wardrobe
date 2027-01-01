@@ -911,9 +911,13 @@ class TryOnSemiAutoController(
                 client.createRequestWithEntries(
                     request.id, request.outfitId, request.itemNames,
                     resolved.entries, resolved.inlinePhotos,
+                    request.omittedSlotLabels,
                 )
             } else {
-                client.createRequest(request.id, request.outfitId, request.itemNames, sendPhotos)
+                client.createRequest(
+                    request.id, request.outfitId, request.itemNames,
+                    sendPhotos, request.omittedSlotLabels,
+                )
             }
         } catch (e: Exception) {
             recordTelemetry(

@@ -1992,7 +1992,7 @@
         "core-gate"
       ],
       "origin": "issue-525",
-      "sha256": "b2bf813c17cdde9a2de74707158cd4a7fd3134a300e83aad96d91d638a6abfac",
+      "sha256": "fdb7f2e23a290729ccf19288b330420524aab0070e9f1c17b7b3f6a1a73722d8",
       "width": 361,
       "height": 800
     },
@@ -2005,7 +2005,7 @@
         "core-gate"
       ],
       "origin": "issue-525",
-      "sha256": "dbb5f27fc0bcee5e05e3cbdf2ebcb1bdc57a58d409925feb4e385aeffedb7493",
+      "sha256": "a4d8b17f42d81c957e4f54395d14d595a6c81452734d7cae312e1f2cee92ceef",
       "width": 361,
       "height": 800
     },
@@ -2046,7 +2046,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "d179a88d77e3b95e62c5db4f77d06e6230b95d4215a7017f600a624a16a31ca4",
+      "sha256": "8d34056594ba70dd1ac3a1a2e92798199c3a4dd1ec7482f5334ad6dbd41bcbde",
       "width": 361,
       "height": 800
     },
@@ -2059,7 +2059,7 @@
         "core-gate"
       ],
       "origin": "existing",
-      "sha256": "5e5f657db17cc991b4658f7b0f3acb2b1526afcb41801634626bb11af63b3b99",
+      "sha256": "19abb8e1a182280bdee722cc742b05b1fe6cd90139493186dc18aaf0bfe13252",
       "width": 361,
       "height": 800
     },
@@ -2071,7 +2071,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "378fdd5eb4fa39654cd6366c3ca71da4f26246966da1163ecac3b82ebb5bc5fa",
+      "sha256": "a124850b512ba551a0488b399c4b10935da88035c754d2717f746d1a480080ed",
       "width": 361,
       "height": 800
     },
@@ -2083,7 +2083,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "933ba2666720541e752364a28a0da7281e515f07efe2aaa189c4722b984a8771",
+      "sha256": "beae622a0739485fb0f7600443e1e8052f72a740ec9cb850cf2fce5b20c31fb3",
       "width": 361,
       "height": 800
     },
@@ -2116,7 +2116,7 @@
       "theme": "dark",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "44097cf45321fd071c5e4437e8829e53faea600ff19146c9c3223b981197879c",
+      "sha256": "81ac3162b11cc00d2c895ca76ef8cb9b95bac0a10d04c3ef50ce73747d3e1450",
       "width": 361,
       "height": 800
     },
@@ -2127,7 +2127,7 @@
       "theme": "light",
       "riskTags": [],
       "origin": "existing",
-      "sha256": "8179f2e174a9cab979c5d70322f8fd4cbf5f891f7d5f3cd32c962a67c15a90ef",
+      "sha256": "7ed1fedf3b223b18ad616dc0afc3a1e72ef4a4ef3b0bacf65b498f8c6f09d915",
       "width": 361,
       "height": 800
     },
@@ -2166,7 +2166,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "13e08c6dfc9de552686f6191fc9dc887a3c0a3c87e527fd9b25789951d7a6385",
+      "sha256": "1278dc7435ed3a41f1a83c313c04a3a8197e7d66104895714ee99efac8d7f101",
       "width": 361,
       "height": 800
     },
@@ -2181,7 +2181,7 @@
       ],
       "origin": "existing",
       "correction": "升级刷新（#388）：差57px（0.02%），双遍一致，小图标/文字抗锯齿区，接受",
-      "sha256": "7ded03b3e8bc1595d3f392f1f7ae10be54c80e59b4efc8976e219f5c1888eef8",
+      "sha256": "d5489a6bd787c66fe944cdced8e1ed75dec32fd4aa87bd85f7fcbe33816ccf0b",
       "width": 361,
       "height": 800
     },
@@ -2217,7 +2217,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "5feda8f5c62937b1b6da35ff8a1a22e58ab0f4f8f9c1f910407b4d2e12f3daad",
+      "sha256": "4693bb84fee4569edcb2525b18dd707a790512990cb3e6587d70a3cf2f8423eb",
       "width": 361,
       "height": 800
     },
@@ -2229,7 +2229,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "0b58e0eaccbccf292cf6a14f52b0fb85ee7970be2d42d7760e346d7810445c30",
+      "sha256": "653ef5e076f583c3a2bab6ab5f7b92115c26342ab2d9369453c36dd631922c46",
       "width": 361,
       "height": 800
     },
@@ -2265,7 +2265,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "b6f0d0a8f348080aba85529deef6bb9c636544ca04f591c3883b742209d9d03b",
+      "sha256": "b4c366c90b1b491f787667d3659774fca69233664754478e708a28ec6bce8a49",
       "width": 361,
       "height": 800
     },
@@ -2277,7 +2277,7 @@
       "riskTags": [],
       "origin": "newly-added",
       "correction": "新增（#438）：单一状态区五态亮暗，发送/排队/完成补齐",
-      "sha256": "9240360fd31bc834892eee8a30acdf4474d48a664c8a8c817e8c156da13941c4",
+      "sha256": "cd81f14fd50f5bdd9e910cc6560085cf7e323aee27acb39ad0f5cb1c6fecb1a9",
       "width": 361,
       "height": 800
     },

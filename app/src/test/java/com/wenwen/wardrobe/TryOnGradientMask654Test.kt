@@ -160,7 +160,10 @@ class TryOnGradientMask654UiTest {
         composeRule.onNodeWithText("取消").assertExists()
         composeRule.onNodeWithContentDescription("换一套搭配")
             .assertIsNotEnabled()
-        composeRule.onNodeWithContentDescription("外套 羊绒大衣")
+        // 四槽卡与小叉生成中全锁（Issue #684）。
+        composeRule.onNodeWithContentDescription("外套，羊绒大衣，点按换一件")
+            .assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("不穿外套")
             .assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("更多操作")
             .assertDoesNotExist()

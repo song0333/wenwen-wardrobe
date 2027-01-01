@@ -129,8 +129,11 @@ class LazyListBaselineTest {
             "flowedit/EditItemScreen.kt" to listOf(
                 "WenwenLazyContentType.PHOTO_CELL", "\"edit-item:add-photo-cell\"",
             ),
-            "tryon/TryOnScreen.kt" to listOf(
-                "tryOnItemKeys(items)", "WenwenLazyContentType.ITEM_CARD",
+            // 四槽条固定四卡不再横滑（Issue #684），懒网格
+            // 稳定 key 落在换衣页三列网格。
+            "tryon/TryOnSlotPicker.kt" to listOf(
+                "LazyVerticalGrid", "\"tryon-picker:${'$'}{it.id.ifBlank { it.name }}\"",
+                "WenwenLazyContentType.ITEM_CARD",
             ),
         )
         for ((rel, needles) in expectations) {

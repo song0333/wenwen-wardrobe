@@ -42,10 +42,14 @@ import org.robolectric.annotation.GraphicsMode
 class FavoritesHostScreenTest {
     @get:Rule val composeRule = createComposeRule()
 
-    private fun realItem(id: String, name: String) = WardrobeItem(
+    private fun realItem(
+        id: String,
+        name: String,
+        category: Category = Category.TOP,
+    ) = WardrobeItem(
         id = id,
         name = name,
-        category = Category.TOP,
+        category = category,
         photoHash = "hash-$id",
         createdAt = 1L,
         updatedAt = 1L,
@@ -198,7 +202,10 @@ class FavoritesHostScreenTest {
     @Test
     fun openFavoriteCardShowsSelectedOutfitInTryOn() {
         val items = FakeItemRepository(
-            listOf(realItem("a", "奶白针织"), realItem("b", "直筒裤")),
+            listOf(
+                realItem("a", "奶白针织"),
+                realItem("b", "直筒裤", Category.BOTTOM),
+            ),
         )
         val outfits = FakeOutfitRepository(listOf(favoriteOutfit()))
         setHost(items, outfits)
@@ -208,10 +215,15 @@ class FavoritesHostScreenTest {
         composeRule.onNodeWithContentDescription("试穿，我的搭配").performClick()
         // 试穿页单线展示所选收藏套（Issue #525）：确认区加单品条，
         // 不拿今日搭配顶替，两件套不崩。
-        waitForText("还没配置好，配好就能生成试穿图")
-        composeRule.onNodeWithText("直筒裤").assertExists()
-        composeRule.onAllNodesWithText("奶白针织").fetchSemanticsNodes()
-            .isNotEmpty().let { assertTrue(it) }
+        // #684 删状态行、卡片只显示部位名：未配置看主按钮副文案，
+        // 所选套看槽卡语义（部位加衣服名），同槽多余件归历史附加。
+        waitForText("配好就能生成试穿图")
+        composeRule
+            .onNodeWithContentDescription("上衣，奶白针织，点按换一件")
+            .assertExists()
+        composeRule
+            .onNodeWithContentDescription("下装，直筒裤，点按换一件")
+            .assertExists()
         composeRule.onNodeWithText("演示数据").assertDoesNotExist()
         // 无分段切换（Issue #525）：没有上身图不冒充试穿，
         // 状态区直接给去配置主动作。

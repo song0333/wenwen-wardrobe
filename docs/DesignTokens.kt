@@ -1374,8 +1374,9 @@ object WenwenTokens {
         val pageBottomPadding: Dp = 4.dp
         val headerSideMargin: Dp = 13.dp
         val headerIconButtonSize: Dp = 18.dp
-        val itemStripHeight: Dp = 108.dp // 底部单品条高：图加部位加名字两行（Issue #654）
-        val itemStripCellWidth: Dp = 76.dp // 单品条格宽，4 件在 335dp 内容区近满幅（Issue #654）
+        val itemStripHeight: Dp = 160.dp // 四槽卡高：图加部位名一行，吸收删状态行省下的 52dp，人物照高度不变（Issue #684）
+        val slotRemoveSize: Dp = 22.dp // 槽卡右上角小叉视觉圆径，热区 44dp（Issue #684）
+        val slotCornerRadius: Dp = 16.dp // 槽卡圆角，与 Radius.cardSmall 同值，虚线框绘制取数（Issue #684）
         val maskIconSize: Dp = 56.dp // 生成中蒙版中央图片图标（Issue #654）
         val maskSparkleSize: Dp = 28.dp // 生成中蒙版星光图标（Issue #654）
         val maskBlurRadius: Dp = 24.dp // 大图模糊延展垫底半径（Issue #654）
@@ -1383,7 +1384,7 @@ object WenwenTokens {
         val swapBorderWidth: Dp = 1.dp // 换一套按钮描边（Issue #654）
         const val maskBackdropScale: Float = 1.15f // 模糊延展垫底放大防露边（Issue #654）
         const val maskBackdropAlpha: Float = 0.6f // 模糊延展垫底透明度（Issue #654）
-        val itemMaskHeight: Dp = 64.dp // 单品条蒙版只罩图片行，部位名字不罩（Issue #654）
+        val itemMaskHeight: Dp = 138.dp // 单品条蒙版只罩图片行，部位名不罩（Issue #654/#684）
         val displayBadgeSize: Dp = 32.dp
         val displayIconSize: Dp = 18.dp
         val tryOnItemCellHeight: Dp = 18.dp

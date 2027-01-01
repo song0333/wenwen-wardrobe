@@ -156,9 +156,13 @@ object TryOnSemiAuto {
      * photos 顺序认图；无 label（旧调用）回退单品名清单。
      * Worker 上限 200 字，截断如实发生，不编造没带上的标注。
      */
-    fun photoOrderNote(itemNames: List<String>, labels: List<String>): String {
+    fun photoOrderNote(
+        itemNames: List<String>,
+        labels: List<String>,
+        omittedSlotLabels: List<String> = emptyList(),
+    ): String {
         val clean = labels.map { it.trim() }
-        val note = if (clean.all { it.isEmpty() }) {
+        val body = if (clean.all { it.isEmpty() }) {
             "单品：" + itemNames.joinToString("、")
         } else {
             // 空 label 占位保留位置，不压缩顺序免得错位认图。
@@ -166,7 +170,16 @@ object TryOnSemiAuto {
                 it.ifEmpty { "未标注" }
             }
         }
-        return note.take(200)
+        // 不穿说明放最前（Issue #684）：空槽部位不送照片，
+        // 提示词明示不要生成；200 字截断先截照片顺序尾巴，
+        // 不截掉不穿说明。
+        val omitted = if (omittedSlotLabels.isEmpty()) {
+            ""
+        } else {
+            "不穿" + omittedSlotLabels.joinToString("、") +
+                "，不要生成这些部位，也不要用其他衣服补上。"
+        }
+        return (omitted + body).take(200)
     }
 
     /** 上传前校验：张数、角色、单图与总大小、文件头。返回错误说明，合法返回 null。 */
@@ -199,9 +212,12 @@ object TryOnSemiAuto {
         itemNames: List<String>,
         photos: List<UploadPhoto>,
         deviceId: String,
+        omittedSlotLabels: List<String> = emptyList(),
     ): String {
         requireValidDeviceId(deviceId)
-        val note = photoOrderNote(itemNames, photos.map { it.label })
+        val note = photoOrderNote(
+            itemNames, photos.map { it.label }, omittedSlotLabels,
+        )
         return buildString {
             append("{\"id\":").append(jsonQuote(requestId))
             if (outfitId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) {
@@ -272,9 +288,12 @@ object TryOnSemiAuto {
         itemNames: List<String>,
         entries: List<PhotoEntry>,
         deviceId: String,
+        omittedSlotLabels: List<String> = emptyList(),
     ): String {
         requireValidDeviceId(deviceId)
-        val note = photoOrderNote(itemNames, entries.map { it.label })
+        val note = photoOrderNote(
+            itemNames, entries.map { it.label }, omittedSlotLabels,
+        )
         return buildString {
             append("{\"id\":").append(jsonQuote(requestId))
             if (outfitId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) {

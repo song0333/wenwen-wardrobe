@@ -21,7 +21,7 @@ steps:
 expected: "状态区明说还没配置好并给配置与手动转发入口，不假装生成中"
 assertions:
   - kind: "ui-bounds"
-    criterion: "Maestro 旅程判卷：还没有人物照与还没配置好配好就能生成试穿图可见"
+    criterion: "Maestro 旅程判卷：还没有人物照、去配置主按钮与配好就能生成试穿图副文案可见（#684 删状态行）"
   - kind: "ui-bounds"
     criterion: "Maestro 旅程判卷：去配置与手动发给 Marley 入口可见，返回后搭配页正常"
 evidence:
