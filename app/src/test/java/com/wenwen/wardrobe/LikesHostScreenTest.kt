@@ -213,13 +213,13 @@ class LikesHostScreenTest {
             .performClick()
         composeRule.onNodeWithContentDescription("试穿，我的大衣搭配").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("还没配置好，配好就能生成试穿图")
+            composeRule.onAllNodesWithText("配好就能生成试穿图")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        assertTrue(
-            composeRule.onAllNodesWithText("我的大衣")
-                .fetchSemanticsNodes().isNotEmpty(),
-        )
+        // #684 卡片只显示部位名，衣服名在槽卡语义里。
+        composeRule
+            .onNodeWithContentDescription("外套，我的大衣，点按换一件")
+            .assertExists()
         composeRule.onNodeWithText("演示数据").assertDoesNotExist()
     }
 

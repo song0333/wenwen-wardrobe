@@ -1,5 +1,5 @@
 # 试穿诚实失败（Issue #562）：未配置队列、没有人物照时，
-# 状态区明说还没配置好并给配置与手动转发入口，不假装生成中。
+# 主按钮明说去配置、副文案配好就能生成，并给手动转发入口，不假装生成中（#684 删状态行）。
 appId: com.wenwen.wardrobe
 ---
 - launchApp
@@ -7,8 +7,8 @@ appId: com.wenwen.wardrobe
 - tapOn: "试穿这套"
 - assertVisible: "虚拟试穿"
 - assertVisible: "还没有人物照"
-- assertVisible: "还没配置好，配好就能生成试穿图"
 - assertVisible: "去配置"
+- assertVisible: "配好就能生成试穿图"
 - assertVisible: "手动发给 Marley"
 - back
 - assertVisible: "心动"
