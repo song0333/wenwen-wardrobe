@@ -288,6 +288,24 @@ fun tryOnSlotCandidates(
     }
 }
 
+/**
+ * 换一套的留空约束（Issue #684，终审二轮 P2）：未编辑的
+ * 入口套与编辑后仍有穿着件都保留宿主留空/锁空集合；
+ * 只有编辑到四槽全空、回退入口套重换时才放开，
+ * 不困在空组合。未编辑不等于全空回退。
+ */
+fun resolveTryOnSwapEmptySlots(
+    hasEditedOutfit: Boolean,
+    editedWornCount: Int,
+    explicitEmptySlots: Set<MatchSlot>,
+    lockedEmptySlots: Set<MatchSlot>,
+): Pair<Set<MatchSlot>, Set<MatchSlot>> =
+    if (hasEditedOutfit && editedWornCount == 0) {
+        emptySet<MatchSlot>() to emptySet()
+    } else {
+        explicitEmptySlots to lockedEmptySlots
+    }
+
 fun tryOnStatusZoneModel(
     state: TryOnPageState?,
     optimistic: TryOnOptimisticState? = null,

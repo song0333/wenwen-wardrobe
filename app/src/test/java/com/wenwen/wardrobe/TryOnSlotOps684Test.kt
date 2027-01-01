@@ -22,6 +22,7 @@ import com.wenwen.wardrobe.ui.tryon.TryOnRequest
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnSlotState
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
+import com.wenwen.wardrobe.ui.tryon.resolveTryOnSwapEmptySlots
 import com.wenwen.wardrobe.ui.tryon.tryOnSlotCandidates
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
@@ -136,6 +137,25 @@ class TryOnSlotOps684Test {
             "",
             TryOnGenerationRequest("o", listOf("top"))
                 .generationInstruction,
+        )
+    }
+
+    @Test fun swapEmptyConstraintsKeepEntryIntentUnlessAllEmpty() {
+        // 终审二轮 P2：未编辑直接换套保留入口留空/锁空；
+        // 编辑后仍有穿着件同样保留；只有编辑到全空才放开。
+        val explicit = setOf(MatchSlot.SHOES)
+        val locked = setOf(MatchSlot.SHOES)
+        assertEquals(
+            explicit to locked,
+            resolveTryOnSwapEmptySlots(false, 0, explicit, locked),
+        )
+        assertEquals(
+            explicit to locked,
+            resolveTryOnSwapEmptySlots(true, 2, explicit, locked),
+        )
+        assertEquals(
+            emptySet<MatchSlot>() to emptySet<MatchSlot>(),
+            resolveTryOnSwapEmptySlots(true, 0, explicit, locked),
         )
     }
 

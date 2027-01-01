@@ -124,6 +124,7 @@ import com.wenwen.wardrobe.ui.tryon.TryOnSemiAutoController
 import com.wenwen.wardrobe.ui.tryon.TryOnScreen
 import com.wenwen.wardrobe.ui.tryon.TryOnUiState
 import com.wenwen.wardrobe.ui.tryon.TryOnEntryState
+import com.wenwen.wardrobe.ui.tryon.resolveTryOnSwapEmptySlots
 import com.wenwen.wardrobe.ui.tryon.tryOnEntryState
 import com.wenwen.wardrobe.ui.components.AddEntry
 import com.wenwen.wardrobe.ui.settings.SettingsScreen
@@ -4692,25 +4693,24 @@ fun WenwenApp(
                                     "先选一套搭配，再换一套。",
                                 )
                             } else {
+                                val (swapExplicitEmpty, swapLockedEmpty) =
+                                    resolveTryOnSwapEmptySlots(
+                                        hasEditedOutfit = edited != null,
+                                        editedWornCount =
+                                            editedWornIds.size,
+                                        explicitEmptySlots =
+                                            tryOnExplicitEmptySlots,
+                                        lockedEmptySlots =
+                                            tryOnLockedEmptySlots,
+                                    )
                                 val outcome = matchController
                                     .swapTryOnOutfit(
                                         currentItemIds =
                                             current.items.map { it.id },
                                         lockedItemIds = tryOnLockedItemIds,
-                                        explicitEmptySlots = if (
-                                            current === edited
-                                        ) {
-                                            tryOnExplicitEmptySlots
-                                        } else {
-                                            emptySet()
-                                        },
-                                        lockedEmptySlots = if (
-                                            current === edited
-                                        ) {
-                                            tryOnLockedEmptySlots
-                                        } else {
-                                            emptySet()
-                                        },
+                                        explicitEmptySlots =
+                                            swapExplicitEmpty,
+                                        lockedEmptySlots = swapLockedEmpty,
                                     )
                                 if (outcome is
                                     MatchSwapOutcome.Swapped
