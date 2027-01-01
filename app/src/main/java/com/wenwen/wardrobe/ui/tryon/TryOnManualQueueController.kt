@@ -37,9 +37,11 @@ class TryOnManualQueueController(
         itemNames: List<String>,
         nowMillis: Long,
         itemIds: List<String> = emptyList(),
+        omittedSlotLabels: List<String> = emptyList(),
     ): TryOnRequest {
         val request = TryOnManualQueue.newRequest(
             outfitId, itemNames, nowMillis, itemIds = itemIds,
+            omittedSlotLabels = omittedSlotLabels,
         )
         store.upsert(request)
         return request

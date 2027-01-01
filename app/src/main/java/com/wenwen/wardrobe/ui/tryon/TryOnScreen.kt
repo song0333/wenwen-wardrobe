@@ -20,12 +20,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,9 +35,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import com.wenwen.wardrobe.ui.lazy.WenwenLazyContentType
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -58,8 +53,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.ImageBitmap
@@ -73,12 +72,10 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.wenwen.wardrobe.R
 import com.wenwen.wardrobe.data.tryon.TryOnCompletionLogic
 import com.wenwen.wardrobe.data.tryon.TryOnConfigImport
@@ -98,7 +95,12 @@ import com.wenwen.wardrobe.ui.components.PhotoVariant
 import com.wenwen.wardrobe.ui.components.WenwenEmptyState
 import com.wenwen.wardrobe.ui.components.rememberAsyncPhotoByFile
 import com.wenwen.wardrobe.ui.components.rememberItemPhoto
+import com.wenwen.wardrobe.ui.match.MatchSlot
 import com.wenwen.wardrobe.ui.match.MatchSwapOutcome
+import com.wenwen.wardrobe.ui.match.matchVisibleSlots
+import com.wenwen.wardrobe.ui.notice.FallbackTopNoticeHost
+import com.wenwen.wardrobe.ui.notice.LocalTopNotice
+import com.wenwen.wardrobe.ui.notice.TopNoticeController
 import com.wenwen.wardrobe.ui.navigation.WenwenRoute
 import com.wenwen.wardrobe.ui.theme.LocalContentFontScale
 import com.wenwen.wardrobe.ui.theme.LocalWenwenColors
@@ -137,8 +139,6 @@ fun TryOnScreen(
     onNavigate: (WenwenRoute) -> Unit,
     /** 就穿这套进 21 定版，带当前套（换套后是当前套，不是初始套）。 */
     onFinalize: (TodayOutfit) -> Unit = { onNavigate(WenwenRoute.Finalize) },
-    /** 点单品进详情，带单品 id。 */
-    onOpenItem: (String) -> Unit = { onNavigate(WenwenRoute.ItemDetail) },
     modifier: Modifier = Modifier,
     // 生产默认空状态、非演示（Issue #170）：宿主必须显式传真实搭配，
     // 演示只在 Preview、截图测试或显式 isDemo=true 时出现。
@@ -193,6 +193,20 @@ fun TryOnScreen(
      * 保持旧多套 advance 与单套禁用几何（Preview/截图不变）。
      */
     onSwapOutfit: (() -> MatchSwapOutcome)? = null,
+    /**
+     * 换衣页候选池（Issue #684）：宿主按现有数据通路给
+     * （Room 未删单品或演示池），空值表示衣橱还在读；
+     * 本页只按部位与连衣裙互斥过滤，不新建数据层。
+     */
+    slotCandidates: (MatchSlot) -> List<TodayItem>? = { emptyList() },
+    /** 入口亲手留空槽（Issue #669/#684），换一套不回填。 */
+    initialExplicitEmptySlots: Set<MatchSlot> = emptySet(),
+    /**
+     * 槽位编辑同步宿主（Issue #684）：当前组合与亲手留空槽，
+     * 供换一套与定版认当前组合；不回写搭配页选择。
+     */
+    onSlotOutfitChanged: (TodayOutfit, Set<MatchSlot>) -> Unit =
+        { _, _ -> },
 ) {
     val colors = LocalWenwenColors.current
     val context = LocalContext.current
@@ -202,6 +216,43 @@ fun TryOnScreen(
     val manualQueueVm = remember(manualQueue) { TryOnManualQueueViewModel() }
     val semiAutoVm = remember(semiAuto) { TryOnSemiAutoViewModel() }
     var currentOutfit by remember { mutableStateOf<TodayOutfit?>(null) }
+    // 四槽状态归本页会话持有（Issue #684）：内容层按入口套
+    // 初始化与换套重置，叉不穿/换衣/加回/撤销都在这里改，
+    // 当前组合同步宿主供换一套与定版。
+    var slotState by remember { mutableStateOf<TryOnSlotState?>(null) }
+    var pickerSlot by remember { mutableStateOf<MatchSlot?>(null) }
+    // 生成中蒙版态（Issue #654）：内容层上报，顶栏菜单同步
+    // 隐藏，忙碌时除返回与取消外无可点入口，槽位全锁。
+    var contentBusy by remember { mutableStateOf(false) }
+    // 不穿撤销走顶部 Overlay 带动作提示（Issue #547/#684）：
+    // 宿主注入统一通道优先，无宿主（预览/单测）自带兜底宿主，
+    // 不做底部浮条与仓库通知规范冲突。
+    val providedNotice = LocalTopNotice.current
+    val fallbackNotice = remember { TopNoticeController() }
+    val noticeController = providedNotice ?: fallbackNotice
+    fun applySlotState(next: TryOnSlotState) {
+        slotState = next
+        currentOutfit = next.outfit()
+        onSlotOutfitChanged(next.outfit(), next.explicitEmptySlots)
+    }
+    fun removeSlot(slot: MatchSlot) {
+        val current = slotState ?: return
+        val removedItem = current.slots[slot] ?: return
+        if (contentBusy) return
+        applySlotState(current.remove(slot))
+        noticeController.show(
+            text = "已不穿${slot.label}",
+            actionLabel = "撤销",
+            actionContentDescription = "撤销不穿${slot.label}",
+            onAction = {
+                // 生成中不改槽位，生成完再改，不动已发出的请求。
+                if (!contentBusy) {
+                    slotState?.replace(slot, removedItem)
+                        ?.let { applySlotState(it) }
+                }
+            },
+        )
+    }
     LaunchedEffect(manualQueue) {
         if (manualQueue != null) {
             manualQueueVm.queueRequests = withContext(Dispatchers.IO) { manualQueue.requests() }
@@ -356,6 +407,15 @@ fun TryOnScreen(
             manualQueueVm.queueNotice = "先选一套搭配，再生成试穿图。"
             return
         }
+        // 生成只带四槽穿着件（Issue #684）：空槽不送该件，
+        // 不穿部位随请求进提示词；发送途中改槽不串本单快照。
+        val wornItems = slotState?.wornItems ?: outfit.items
+        val omittedLabels = slotState?.omittedLabels ?: emptyList()
+        if (wornItems.isEmpty()) {
+            semiAutoVm.optimistic = null
+            manualQueueVm.queueNotice = "先加一件衣服，再开始试穿。"
+            return
+        }
         // 同意/人物照续发路径也立即给发送反馈（Issue #438）。
         semiAutoVm.beginSendingIfIdle(outfit.id)
         val expectedPhotoEpoch = semi.photoEpoch()
@@ -404,7 +464,7 @@ fun TryOnScreen(
             // 单品图至多 MAX_PHOTOS-1 张，截断在结果提示里明示。
             val selection = withContext(Dispatchers.IO) {
                 TryOnPhotoSelection.select(
-                    items = outfit.items.map { item ->
+                    items = wornItems.map { item ->
                         TryOnPhotoSelection.ItemInput(
                             itemId = item.id,
                             itemName = item.name,
@@ -431,9 +491,10 @@ fun TryOnScreen(
             val outcome = withContext(Dispatchers.IO) {
                 val request = reuseRequest ?: queue.createRequest(
                     outfitId = outfit.id,
-                    itemNames = outfit.items.map { it.name },
+                    itemNames = wornItems.map { it.name },
                     nowMillis = System.currentTimeMillis(),
-                    itemIds = outfit.items.map { it.id },
+                    itemIds = wornItems.map { it.id },
+                    omittedSlotLabels = omittedLabels,
                 )
                 val person = if (semi.hasPersonPhoto()) {
                     semi.personPhotoFile().readBytes()
@@ -828,13 +889,22 @@ fun TryOnScreen(
             manualQueueVm.queueNotice = "先选一套搭配，再手动发送。"
             return
         }
+        // 手动通路同口径（Issue #684）：只带穿着件，
+        // 不穿部位写进指令文本。
+        val wornItems = slotState?.wornItems ?: outfit.items
+        val omittedLabels = slotState?.omittedLabels ?: emptyList()
+        if (wornItems.isEmpty()) {
+            manualQueueVm.queueNotice = "先加一件衣服，再手动发送。"
+            return
+        }
         queueScope.launch {
             val request = withContext(Dispatchers.IO) {
                 queue.createRequest(
                     outfitId = outfit.id,
-                    itemNames = outfit.items.map { it.name },
+                    itemNames = wornItems.map { it.name },
                     nowMillis = System.currentTimeMillis(),
-                    itemIds = outfit.items.map { it.id },
+                    itemIds = wornItems.map { it.id },
+                    omittedSlotLabels = omittedLabels,
                 )
             }
             // 分享带本套真实单品照片（Issue #233），照片目录已登记
@@ -843,7 +913,7 @@ fun TryOnScreen(
             // 单品图至多 5 张，指令文本标注每张角度与省略张数。
             val selection = withContext(Dispatchers.IO) {
                 TryOnPhotoSelection.select(
-                    items = outfit.items.map { item ->
+                    items = wornItems.map { item ->
                         TryOnPhotoSelection.ItemInput(
                             itemId = item.id,
                             itemName = item.name,
@@ -911,12 +981,12 @@ fun TryOnScreen(
     var fullscreenSource by remember {
         mutableStateOf<TryOnFullscreenSource?>(null)
     }
-    // 生成中蒙版态（Issue #654）：内容层上报，顶栏菜单同步隐藏，
-    // 忙碌时除返回与取消外无可点入口。
-    var contentBusy by remember { mutableStateOf(false) }
-    // 生成开始时关闭已打开的全屏覆盖层，蒙版锁定不留后门。
+    // 生成开始时关闭已打开的全屏与换衣覆盖层，蒙版锁定不留后门。
     LaunchedEffect(contentBusy) {
-        if (contentBusy) fullscreenSource = null
+        if (contentBusy) {
+            fullscreenSource = null
+            pickerSlot = null
+        }
     }
     Box(modifier = modifier.fillMaxSize()) {
     Column(
@@ -938,9 +1008,12 @@ fun TryOnScreen(
             showMenu = !contentBusy,
             // 就穿这套移出主区（Issue #654）后，定版入口收进菜单
             // 「确认穿着」，穿了记录旅程不 orphan；生成中菜单隐藏。
-            onConfirmWorn = currentOutfit?.let { outfit ->
-                { onFinalize(outfit) }
-            },
+            // 全空槽不给定版入口（Issue #684）：至少穿一件。
+            onConfirmWorn = currentOutfit
+                ?.takeIf { slotState?.canGenerate != false }
+                ?.let { outfit ->
+                    { onFinalize(outfit) }
+                },
             // 手动发送收进菜单（Issue #438），失败与未配置时
             // 状态区另给次动作兜底，不藏到找不到。
             onShareManualQueue = if (manualQueue != null) {
@@ -971,8 +1044,18 @@ fun TryOnScreen(
                 isDemo = isDemo,
                 onGenerateTryOn = onGenerateTryOn,
                 onFinalize = onFinalize,
-                onOpenItem = onOpenItem,
-                onOutfitChanged = { currentOutfit = it },
+                slotState = slotState,
+                initialExplicitEmptySlots = initialExplicitEmptySlots,
+                onSlotStateChanged = { next ->
+                    // 内容层初始化/换套重置只同步当前组合，
+                    // 用户编辑走 applySlotState 另行同步宿主。
+                    slotState = next
+                    currentOutfit = next.outfit()
+                },
+                onRemoveSlot = { slot -> removeSlot(slot) },
+                onOpenPicker = { slot ->
+                    if (!contentBusy) pickerSlot = slot
+                },
                 queueNotice = manualQueueVm.queueNotice,
                 pageState = previewPageState ?: semiAutoVm.pageState,
                 optimistic = previewOptimistic ?: semiAutoVm.optimistic,
@@ -1043,6 +1126,42 @@ fun TryOnScreen(
             source = source,
             onDismiss = { fullscreenSource = null },
         )
+    }
+    // 换衣页覆盖整页（Issue #684）：点一件换上返回，
+    // 生成中已由 contentBusy 效应关闭且打不开。
+    val picker = pickerSlot
+    val currentSlots = slotState
+    if (picker != null && currentSlots != null && !contentBusy) {
+        val pool = slotCandidates(picker)
+        TryOnSlotPicker(
+            slot = picker,
+            candidates = pool?.let {
+                tryOnSlotCandidates(picker, it, currentSlots)
+            },
+            currentItemId = currentSlots.slots[picker]?.id,
+            emptyMessage = if (
+                picker == MatchSlot.TOP &&
+                currentSlots.slots[MatchSlot.BOTTOM]?.category ==
+                com.wenwen.wardrobe.domain.model.Category.DRESS
+            ) {
+                "穿连衣裙时不加上衣，先不穿连衣裙再加。"
+            } else {
+                null
+            },
+            photoFileFor = photoFileFor,
+            onBack = { pickerSlot = null },
+            onPick = { item ->
+                if (!contentBusy) {
+                    currentSlots.replace(picker, item)?.let { next ->
+                        applySlotState(next)
+                        pickerSlot = null
+                    }
+                }
+            },
+        )
+    }
+    if (providedNotice == null) {
+        FallbackTopNoticeHost(fallbackNotice)
     }
     }
 }
@@ -1140,8 +1259,11 @@ private fun TryOnContent(
     onGenerateTryOn: suspend (TryOnGenerationRequest) -> TryOnGenerationResult,
     // Issue #654：本页去掉就穿这套，参数保留兼容宿主接线。
     @Suppress("UNUSED_PARAMETER") onFinalize: (TodayOutfit) -> Unit,
-    onOpenItem: (String) -> Unit,
-    onOutfitChanged: (TodayOutfit) -> Unit = {},
+    slotState: TryOnSlotState? = null,
+    initialExplicitEmptySlots: Set<MatchSlot> = emptySet(),
+    onSlotStateChanged: (TryOnSlotState) -> Unit = {},
+    onRemoveSlot: (MatchSlot) -> Unit = {},
+    onOpenPicker: (MatchSlot) -> Unit = {},
     queueNotice: String? = null,
     pageState: TryOnPageState? = null,
     optimistic: TryOnOptimisticState? = null,
@@ -1186,9 +1308,22 @@ private fun TryOnContent(
     LaunchedEffect(version, controller) {
         savedState = controller.snapshot()
     }
-    val outfit = controller.current
+    val baseOutfit = controller.current
+    // 四槽状态（Issue #684）：入口套或换套后的新套与槽位
+    // 基准对不上就按新套重置；编辑只改槽位不改基准，
+    // 展示与生成都认当前组合。
+    val slots = slotState?.takeIf {
+        it.base.id == baseOutfit.id &&
+            it.base.items.map { item -> item.id } ==
+            baseOutfit.items.map { item -> item.id }
+    } ?: TryOnSlotState.fromOutfit(
+        baseOutfit, initialExplicitEmptySlots,
+    )
+    if (slots !== slotState) {
+        SideEffect { onSlotStateChanged(slots) }
+    }
+    val outfit = slots.outfit()
     val generation = controller.generation
-    SideEffect { onOutfitChanged(outfit) }
 
     // 单一状态区只认映射表（Issue #438）；旧自动生成通道的
     // 生成中与失败只在没有活动单时叠加，不另拼状态文案。
@@ -1279,7 +1414,7 @@ private fun TryOnContent(
         // 不延迟后假成功；取消后旧结果丢弃。
         controller.retryGeneration()
         version++
-        val retryOutfit = controller.current
+        val retryOutfit = outfit
         generationJob?.cancel()
         generationJob = scope.launch {
             val result = try {
@@ -1287,7 +1422,7 @@ private fun TryOnContent(
                     onGenerateTryOn(
                         TryOnGenerationRequest(
                             outfitId = retryOutfit.id,
-                            itemIds = retryOutfit.items.map { it.id },
+                            itemIds = slots.wornItems.map { it.id },
                         ),
                     )
                 }
@@ -1304,7 +1439,7 @@ private fun TryOnContent(
                     message = "试穿图没生成成功，先看本套单品，稍后再重试。",
                 )
             }
-            if (controller.current.id == retryOutfit.id && controller.isGenerating) {
+            if (controller.current.id == baseOutfit.id && controller.isGenerating) {
                 when (result) {
                     is TryOnGenerationResult.Success ->
                         if (result.photoHash.isNotBlank()) {
@@ -1346,11 +1481,13 @@ private fun TryOnContent(
         )
         Spacer(modifier = Modifier.height(WenwenTokens.Spacing.compactGap))
         TryOnItemStrip(
-            items = outfit.items,
+            slotState = slots,
             useDemoPhoto = useDemoPhoto,
+            demoItems = baseOutfit.items,
             photoFileFor = photoFileFor,
             busy = busy,
-            onItemClick = { item -> onOpenItem(item.id) },
+            onSlotClick = onOpenPicker,
+            onRemoveSlot = onRemoveSlot,
         )
         // 人物照行只在已有结果图且非生成中时保留（重新生成前换照
         // 入口）；生成中蒙版锁定全部图片，行同步退场（Issue #654）。
@@ -1410,8 +1547,8 @@ private fun TryOnContent(
                 "已是最后一套搭配。"
             else -> null
         }
-        // 单一动态状态区（Issue #438）：状态、主动作、次动作与
-        // 临时提示一处承接，不再有三步细线、底部日志与结果行。
+        // 主动作区（Issue #684）：无状态文字行，状态归主按钮
+        // 与蒙版；全空槽主按钮置灰。
         TryOnStatusZone(
             model = statusModel,
             transientNotice = queueNotice ?: notice,
@@ -1436,7 +1573,7 @@ private fun TryOnContent(
             },
             onRefresh = onRefreshQueue,
             onManualSend = onShareManualQueue,
-            elapsedTickEnabled = elapsedTickEnabled,
+            primaryEnabled = slots.canGenerate,
         )
     }
 }
@@ -1882,115 +2019,131 @@ private fun SwapOutfitButton(
 }
 
 /**
- * 底部单品条（Issue #525）：确认、生成中、结果三段常驻，
- * 横向滚动不截断，排列按外到内，点格子进单品详情。
+ * 四槽单品条（Issue #684）：外套、上衣、下装、鞋四张卡等宽
+ * 占满，卡下只显示部位名不显示衣服名称；右上角小叉不穿，
+ * 空槽虚线框只留加号无文字；点卡或空槽进换衣页。
+ * 生成中同款蒙版约一半浓度罩图片行并锁全部卡片（叉与
+ * 点选不可用），状态词只在大图蒙版说一遍（Issue #654）。
  */
 @Composable
 private fun TryOnItemStrip(
-    items: List<TodayItem>,
+    slotState: TryOnSlotState,
     useDemoPhoto: Boolean,
+    demoItems: List<TodayItem> = emptyList(),
     photoFileFor: (String) -> File? = { null },
     busy: Boolean = false,
-    onItemClick: (TodayItem) -> Unit = {},
+    onSlotClick: (MatchSlot) -> Unit = {},
+    onRemoveSlot: (MatchSlot) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    // key 在排序前与单品绑定（Issue #385），空 id 不用排序后下标兜底。
-    val keyedSorted = items.zip(tryOnItemKeys(items))
-        .sortedBy { (item, _) -> tryOnLayerOrder(item.category) }
-    // 演示图按原搭配顺序对应单品，排序后仍按 id 回找原下标，不串图。
+    // 演示图按入口套原顺序对应单品，换件后新单品不在原套
+    // 里就走图示占位，不串图。
     fun demoIndex(item: TodayItem): Int =
-        items.indexOfFirst { it.id == item.id && it.id.isNotBlank() }
-            .takeIf { it >= 0 } ?: items.indexOf(item)
+        demoItems.indexOfFirst { it.id == item.id && it.id.isNotBlank() }
     Box(modifier = modifier.fillMaxWidth()) {
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(WenwenTokens.TryOn.itemStripHeight),
-        horizontalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.cardGap),
-        userScrollEnabled = !busy,
-    ) {
-        items(
-            keyedSorted,
-            key = { (_, key) -> key },
-            contentType = { WenwenLazyContentType.ITEM_CARD },
-        ) { (item, _) ->
-            TryOnItemCell(
-                item = item,
-                index = demoIndex(item),
-                useDemoPhoto = useDemoPhoto,
-                photoFileFor = photoFileFor,
-                enabled = !busy,
-                onClick = { onItemClick(item) },
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(WenwenTokens.TryOn.itemStripHeight),
+            horizontalArrangement = Arrangement.spacedBy(
+                WenwenTokens.Spacing.compactGap,
+            ),
+        ) {
+            for (slot in matchVisibleSlots) {
+                val item = slotState.slots[slot]
+                if (item != null) {
+                    TryOnSlotCell(
+                        slot = slot,
+                        item = item,
+                        demoIndex = if (useDemoPhoto) {
+                            demoIndex(item)
+                        } else {
+                            -1
+                        },
+                        photoFileFor = photoFileFor,
+                        enabled = !busy,
+                        onClick = { onSlotClick(slot) },
+                        onRemove = { onRemoveSlot(slot) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                } else {
+                    TryOnEmptySlotCell(
+                        slot = slot,
+                        enabled = !busy,
+                        onClick = { onSlotClick(slot) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            }
+        }
+        if (busy) {
+            Box(
                 modifier = Modifier
-                    .width(WenwenTokens.TryOn.itemStripCellWidth)
-                    .fillMaxHeight(),
+                    .fillMaxWidth()
+                    .height(WenwenTokens.TryOn.itemMaskHeight)
+                    .clip(WenwenTokens.Radius.cardSmall)
+                    .background(
+                        tryOnMaskBrush(
+                            alphaScale = WenwenTokens.TryOnMask.itemAlphaScale,
+                        ),
+                    )
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .semantics {
+                        contentDescription = "生成中，单品不可更换"
+                    },
             )
         }
     }
-    // 生成中单品条同款蒙版约一半浓度（Issue #654），拦截点击
-    // 与横滑，单品不可点不可换；状态词只在大图蒙版说一遍。
-    if (busy) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(WenwenTokens.TryOn.itemMaskHeight)
-                .clip(WenwenTokens.Radius.cardSmall)
-                .background(
-                    tryOnMaskBrush(
-                        alphaScale = WenwenTokens.TryOnMask.itemAlphaScale,
-                    ),
-                )
-                .pointerInput(Unit) { detectTapGestures { } }
-                .semantics {
-                    contentDescription = "生成中，单品不可更换"
-                },
-        )
-    }
-    }
 }
 
-/** 单品格：照片加一行小字名称，长名省略号，不压胶囊不压条。 */
+/** 槽卡：照片加部位名一行，右上角小叉热区 44dp 视觉小圆。 */
 @Composable
-private fun TryOnItemCell(
+private fun TryOnSlotCell(
+    slot: MatchSlot,
     item: TodayItem,
-    index: Int,
-    useDemoPhoto: Boolean,
+    demoIndex: Int,
     photoFileFor: (String) -> File? = { null },
     enabled: Boolean = true,
     onClick: () -> Unit = {},
+    onRemove: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalWenwenColors.current
     Column(
-        modifier = modifier
-            .clickable(enabled = enabled) { onClick() }
-            .semantics {
-                role = Role.Button
-                contentDescription =
-                    "${tryOnCategoryLabel(item.category)} ${item.name}"
-                if (!enabled) disabled()
-            },
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(WenwenTokens.Spacing.tinyGap),
+        verticalArrangement = Arrangement.spacedBy(
+            WenwenTokens.Spacing.tinyGap,
+        ),
     ) {
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .clip(WenwenTokens.Radius.cardSmall)
-                .background(colors.productCardBackground),
+                .background(colors.productCardBackground)
+                .clickable(enabled = enabled) { onClick() }
+                .semantics {
+                    role = Role.Button
+                    contentDescription =
+                        "${slot.label}，${item.name}，点按换一件"
+                    if (!enabled) disabled()
+                },
         ) {
-            val photoBitmap = if (useDemoPhoto) {
+            val photoBitmap = if (demoIndex >= 0) {
                 null
             } else {
-                rememberItemPhoto(item.photoHash, photoFileFor, PhotoVariant.List600)
+                rememberItemPhoto(
+                    item.photoHash, photoFileFor, PhotoVariant.List600,
+                )
             }
-            if (useDemoPhoto) {
+            if (demoIndex >= 0) {
                 Image(
-                    painter = painterResource(demoItemRes(index)),
+                    painter = painterResource(demoItemRes(demoIndex)),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.tinyGap),
+                    modifier = Modifier.fillMaxSize()
+                        .padding(WenwenTokens.Spacing.tinyGap),
                 )
             } else if (photoBitmap != null) {
                 // 真实照片不变暗、不压遮罩，颜色留给衣服。
@@ -2001,33 +2154,134 @@ private fun TryOnItemCell(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                Canvas(modifier = Modifier.fillMaxSize().padding(WenwenTokens.Spacing.compactGap)) {
+                Canvas(
+                    modifier = Modifier.fillMaxSize()
+                        .padding(WenwenTokens.Spacing.compactGap),
+                ) {
                     drawGarment(item.kind, garmentColor(item.colorTier))
                 }
             }
+            // 小叉：热区 44dp 贴右上角，视觉白圆小叉（定版图），
+            // 点叉不穿这一件，不进换衣页。
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(WenwenTokens.Spacing.minTouchTarget)
+                    .clickable(enabled = enabled) { onRemove() }
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "不穿${slot.label}"
+                        if (!enabled) disabled()
+                    },
+                contentAlignment = Alignment.TopEnd,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(
+                            top = WenwenTokens.Spacing.tinyGap,
+                            end = WenwenTokens.Spacing.tinyGap,
+                        )
+                        .size(WenwenTokens.TryOn.slotRemoveSize)
+                        .clip(WenwenTokens.Radius.capsule)
+                        .background(colors.surface),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "×",
+                        style = WenwenTokens.Typography.body
+                            .scaledContent(LocalContentFontScale.current),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
-        // 部位加名字两行标注（Issue #654），长名省略号。
         Text(
-            tryOnCategoryLabel(item.category),
+            slot.label,
             style = WenwenTokens.Typography.bodyStrong
                 .scaledContent(LocalContentFontScale.current),
             color = colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().height(WenwenTokens.TryOn.tryOnItemCellHeight),
+            modifier = Modifier.fillMaxWidth()
+                .height(WenwenTokens.TryOn.tryOnItemCellHeight),
         )
+    }
+}
+
+/** 空槽：虚线框只留加号无文字，卡下仍是部位名，点按加回。 */
+@Composable
+private fun TryOnEmptySlotCell(
+    slot: MatchSlot,
+    enabled: Boolean = true,
+    onClick: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalWenwenColors.current
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(
+            WenwenTokens.Spacing.tinyGap,
+        ),
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(WenwenTokens.Radius.cardSmall)
+                .background(colors.accentSoft)
+                .dashedSlotBorder(colors.accent)
+                .clickable(enabled = enabled) { onClick() }
+                .semantics {
+                    role = Role.Button
+                    contentDescription = "${slot.label}，空着，点按加一件"
+                    if (!enabled) disabled()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_plus),
+                contentDescription = null,
+                tint = colors.accentStrong,
+                modifier = Modifier.size(WenwenTokens.Size.iconGrid),
+            )
+        }
         Text(
-            item.name,
-            style = WenwenTokens.Typography.labelLine
+            slot.label,
+            style = WenwenTokens.Typography.bodyStrong
                 .scaledContent(LocalContentFontScale.current),
-            color = colors.textSecondary,
+            color = colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().height(WenwenTokens.TryOn.tryOnItemCellHeight),
+            modifier = Modifier.fillMaxWidth()
+                .height(WenwenTokens.TryOn.tryOnItemCellHeight),
         )
     }
+}
+
+/** 空槽虚线框，与搭配页空位同口径（虚线长短取 Match 令牌）。 */
+private fun Modifier.dashedSlotBorder(
+    color: androidx.compose.ui.graphics.Color,
+): Modifier = drawBehind {
+    drawRoundRect(
+        color = color.copy(alpha = WenwenTokens.Alpha.dashedBorder),
+        cornerRadius = CornerRadius(
+            WenwenTokens.TryOn.slotCornerRadius.toPx(),
+            WenwenTokens.TryOn.slotCornerRadius.toPx(),
+        ),
+        style = Stroke(
+            width = WenwenTokens.TryOn.swapBorderWidth.toPx(),
+            pathEffect = PathEffect.dashPathEffect(
+                floatArrayOf(
+                    WenwenTokens.Match.dashOnLength.toPx(),
+                    WenwenTokens.Match.dashOffLength.toPx(),
+                ),
+            ),
+        ),
+    )
 }
 
 /** 演示单品图，只对应 demo-1 五件，顺序和网格一致。 */

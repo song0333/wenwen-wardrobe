@@ -36,6 +36,11 @@ val itemNames: List<String>,
 * 这个字段，解码为空表，回写时明说没挂上。
 */
 val itemIds: List<String> = emptyList(),
+/**
+* 不穿的部位（Issue #684）：空槽部位名，指令文本明示不要
+* 生成这些部位；旧记录没有这个字段，解码为空表。
+*/
+val omittedSlotLabels: List<String> = emptyList(),
 val status: TryOnRequestStatus = TryOnRequestStatus.PENDING,
 /** 结果图在 App 私有目录里的相对路径，done 时才有。 */
 val resultPath: String? = null,
@@ -82,12 +87,14 @@ itemNames: List<String>,
 nowMillis: Long,
 id: String = newRequestId(),
 itemIds: List<String> = emptyList(),
+omittedSlotLabels: List<String> = emptyList(),
 ): TryOnRequest = TryOnRequest(
 id = id,
 createdAtMillis = nowMillis,
 outfitId = outfitId,
 itemNames = itemNames,
 itemIds = itemIds,
+omittedSlotLabels = omittedSlotLabels,
 )
 
 /**
@@ -111,12 +118,18 @@ hasRealPhotos -> "人物照和衣服照随这条消息一起发，请按照片�
 isDemo -> "当前搭配是演示数据，没有真实照片文件。请把人物照和衣服照附在这条消息后面一起发。"
 else -> "这条消息没有附照片文件。请把人物照和衣服照附在这条消息后面一起发。"
 }
+val omittedLine = if (request.omittedSlotLabels.isEmpty()) {
+""
+} else {
+"不穿" + request.omittedSlotLabels.joinToString("、") +
+"，不要生成这些部位，也不要用其他衣服补上。\n"
+}
 return """
 
 请把下面这套衣服换到人物照上，生成一张真人试穿图。
 单品清单：
 $items
-$photoLine
+${omittedLine}$photoLine
 ${if (photoNotes.isEmpty()) "" else "附带照片顺序：" + photoNotes.joinToString("；") + "。封面图看整体，细节图和上身图看材质与穿着效果。\n"}生成后请把结果图命名为 ${resultFileName(request.id)} 发回，我在 App 里点「导入试穿结果」选这张图就能对上号。
 转发说明：把这条消息连同照片转发进 Marley 旁聊，Marley 生成后把结果图发回即可。Marley 不在线时请求会停在排队中，不会自己生成。
 隐私说明：照片会经过你选的聊天软件发给 Marley 生成，请确认照片里的人知情同意再发。

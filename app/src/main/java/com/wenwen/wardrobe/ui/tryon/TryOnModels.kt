@@ -5,6 +5,9 @@ import com.wenwen.wardrobe.data.tryon.TryOnPageState
 import com.wenwen.wardrobe.data.tryon.TryOnPageStates
 import com.wenwen.wardrobe.data.tryon.TryOnRemoteState
 import com.wenwen.wardrobe.domain.model.Category
+import com.wenwen.wardrobe.ui.match.MatchSlot
+import com.wenwen.wardrobe.ui.match.matchSlotFor
+import com.wenwen.wardrobe.ui.match.matchVisibleSlots
 import com.wenwen.wardrobe.ui.today.TodayController
 import com.wenwen.wardrobe.ui.today.TodayItem
 import com.wenwen.wardrobe.ui.today.TodayOutfit
@@ -128,6 +131,163 @@ fun tryOnCategoryLabel(category: Category?): String = when (category) {
     Category.OTHER, null -> "单品"
 }
 
+/**
+ * 试穿页四槽状态（Issue #684）：槽位状态归试穿页会话持有，
+ * 入口套是基准，叉不穿、点卡换衣、空槽加回只改本状态；
+ * 宿主经 onSlotOutfitChanged 同步当前组合供换一套与定版，
+ * 不回写搭配页选择。历史附加件（包/配饰/同槽多余件）保留
+ * 在组合清单里不丢，但新试穿生成只带四槽（Issue #597）。
+ */
+data class TryOnSlotState(
+    val base: TodayOutfit,
+    val slots: Map<MatchSlot, TodayItem?>,
+    val extras: List<TodayItem> = emptyList(),
+    /** 亲手留空的槽（叉不穿或入口带入），换一套不回填。 */
+    val explicitEmptySlots: Set<MatchSlot> = emptySet(),
+) {
+    /** 当前穿着的四槽单品，按外套、上衣、下装、鞋顺序。 */
+    val wornItems: List<TodayItem>
+        get() = matchVisibleSlots.mapNotNull { slots[it] }
+
+    /** 空槽部位，生成时不送该件且提示词明示不要。 */
+    val omittedSlots: List<MatchSlot>
+        get() = matchVisibleSlots.filter { slots[it] == null }
+
+    val omittedLabels: List<String> get() = omittedSlots.map { it.label }
+
+    /** 至少保留一件才能生成，全空主按钮置灰。 */
+    val canGenerate: Boolean get() = wornItems.isNotEmpty()
+
+    /** 叉不穿：槽位变空并记亲手留空。 */
+    fun remove(slot: MatchSlot): TryOnSlotState =
+        if (slots[slot] == null) {
+            this
+        } else {
+            copy(
+                slots = slots + (slot to null),
+                explicitEmptySlots = explicitEmptySlots + slot,
+            )
+        }
+
+    /**
+     * 换上或加回一件。连衣裙与上衣互斥同搭配页守卫
+     * （Issue #364/#520）：上衣在场下装不许换连衣裙，
+     * 下装是连衣裙上衣不许换入，拒绝返回空且状态不变。
+     */
+    fun replace(slot: MatchSlot, item: TodayItem): TryOnSlotState? {
+        if (slot == MatchSlot.BOTTOM &&
+            item.category == Category.DRESS &&
+            slots[MatchSlot.TOP] != null &&
+            slots[MatchSlot.BOTTOM]?.id != item.id
+        ) {
+            return null
+        }
+        if (slot == MatchSlot.TOP &&
+            slots[MatchSlot.BOTTOM]?.category == Category.DRESS &&
+            slots[MatchSlot.TOP]?.id != item.id
+        ) {
+            return null
+        }
+        return copy(
+            slots = slots + (slot to item),
+            explicitEmptySlots = explicitEmptySlots - slot,
+        )
+    }
+
+    /**
+     * 当前组合。单品集合与入口套一致时原样返回（旧试穿图、
+     * 收藏喜欢标记都还是这套的）；改过是新组合，新 id 按
+     * 单品集合确定性生成，不冒充旧试穿图与已存标记。
+     */
+    fun outfit(): TodayOutfit {
+        val items = wornItems + extras
+        if (items.map { it.id }.toSet() == base.items.map { it.id }.toSet()) {
+            return base
+        }
+        val key = items.map { it.id }.sorted().joinToString(",")
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(key.toByteArray(Charsets.UTF_8))
+        return base.copy(
+            id = "tryon-slot-" +
+                digest.joinToString("") { "%02x".format(it) }.take(32),
+            reason = "",
+            items = items,
+            tryOnPhotoHash = null,
+            isFavorite = false,
+            isLiked = false,
+        )
+    }
+
+    companion object {
+        /**
+         * 入口套拆四槽：按外到内每槽取第一件，同槽多余件与
+         * 包/配饰/其他归历史附加件；无品类单品不猜槽位，
+         * 同样归附加件保留。入口亲手留空只认当时确实空着的槽。
+         */
+        fun fromOutfit(
+            outfit: TodayOutfit,
+            explicitEmptySlots: Set<MatchSlot> = emptySet(),
+        ): TryOnSlotState {
+            val slots = matchVisibleSlots
+                .associateWith { null as TodayItem? }
+                .toMutableMap()
+            val extras = mutableListOf<TodayItem>()
+            for (item in sortedTryOnItems(outfit.items)) {
+                val slot = item.category?.let { matchSlotFor(it) }
+                if (slot != null && slot in matchVisibleSlots &&
+                    slots[slot] == null
+                ) {
+                    slots[slot] = item
+                } else {
+                    extras += item
+                }
+            }
+            return TryOnSlotState(
+                base = outfit,
+                slots = slots,
+                extras = extras,
+                explicitEmptySlots = explicitEmptySlots.filter {
+                    slots[it] == null
+                }.toSet(),
+            )
+        }
+    }
+}
+
+/**
+ * 换衣页候选（Issue #684）：候选池由宿主按现有数据通路给
+ * （Room 未删单品或演示池），这里只按部位与连衣裙互斥过滤。
+ * 当前穿着件永远在列标「穿着」，哪怕旧数据本身叠穿；
+ * 连衣裙在场且上衣空着时上衣候选为空，不拼叠穿。
+ */
+fun tryOnSlotCandidates(
+    slot: MatchSlot,
+    pool: List<TodayItem>,
+    state: TryOnSlotState,
+): List<TodayItem> {
+    val current = state.slots[slot]
+    val dressWorn =
+        state.slots[MatchSlot.BOTTOM]?.category == Category.DRESS
+    val topWorn = state.slots[MatchSlot.TOP] != null
+    val filtered = pool.filter { item ->
+        val itemSlot = item.category?.let { matchSlotFor(it) }
+        itemSlot == slot && when {
+            item.id == current?.id && item.id.isNotBlank() -> true
+            slot == MatchSlot.BOTTOM &&
+                item.category == Category.DRESS && topWorn -> false
+            slot == MatchSlot.TOP && dressWorn -> false
+            else -> true
+        }
+    }.distinctBy { it.id.ifBlank { it.name } }
+    // 当前件不在池里（已被删或演示池不同源）也补进列首标穿着，
+    // 不让用户以为身上这件凭空消失。
+    return if (current != null && filtered.none { it.id == current.id }) {
+        listOf(current) + filtered
+    } else {
+        filtered
+    }
+}
+
 fun tryOnStatusZoneModel(
     state: TryOnPageState?,
     optimistic: TryOnOptimisticState? = null,
@@ -165,7 +325,11 @@ fun tryOnStatusZoneModel(
     if (legacyFailedMessage != null) {
         return TryOnStatusZoneModel(
             statusText = TryOnPageStates.humanFailureReason(legacyFailedMessage),
-            primary = TryOnPrimaryAction("再试一次", "重新生成这套", true),
+            primary = TryOnPrimaryAction(
+                "再试一次",
+                TryOnPageStates.humanFailureReason(legacyFailedMessage),
+                true,
+            ),
             showManualSend = true,
         )
     }
@@ -210,7 +374,7 @@ fun tryOnStatusZoneModel(
                 statusText = "还没发出去，联网后可以重试，" +
                     "不要同时手动转发同一套",
                 primary = TryOnPrimaryAction(
-                    "再发一次", "还是这次发送，不会重复生成", true,
+                    "再发一次", "还没发出去，联网后重试", true,
                 ),
                 showCancel = true,
                 showRefresh = true,
@@ -243,7 +407,7 @@ fun tryOnStatusZoneModel(
         TryOnPagePhase.FAILED -> TryOnStatusZoneModel(
             statusText = state.statusLabel,
             primary = TryOnPrimaryAction(
-                "再试一次", "重新生成这套", state.canSubmitNew,
+                "再试一次", state.statusLabel, state.canSubmitNew,
             ),
             showManualSend = true,
         )
